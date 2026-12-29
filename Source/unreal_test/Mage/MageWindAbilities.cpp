@@ -23,8 +23,7 @@ UMageWindBladeAbility::UMageWindBladeAbility()
 
 void UMageGustAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	const FRotator Direction = GetLaunchTransform(Caster, AimPoint).Rotator();
-	SpawnEffect<AMageGust>(Caster, FTransform(Direction, Caster->GetActorLocation()));
+	SpawnEffect<AMageGust>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
 void UMageTornadoAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)

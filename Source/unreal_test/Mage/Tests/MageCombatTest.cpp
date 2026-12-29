@@ -179,6 +179,16 @@ bool FMageBasicsTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
+
+	// The area attacks also cover the same
+	for (UClass* Effect : {AMageFireZone::StaticClass(), AMageGeyser::StaticClass(), AMageSpikes::StaticClass(), AMageTornado::StaticClass()})
+	{
+		const FFloatProperty* Property = FindFProperty<FFloatProperty>(Effect, TEXT("Radius"));
+		if (TestNotNull(Effect->GetName() + TEXT(" has a radius"), Property))
+		{
+			TestEqual(TEXT("Radius of ") + Effect->GetName(), Property->GetPropertyValue_InContainer(Effect->GetDefaultObject()), 400.0f);
+		}
+	}
 	return true;
 }
 
@@ -350,17 +360,43 @@ bool FMageStrongTest::RunTest(const FString& Parameters)
 		Test.Advance(1.2f);
 		TestEqual(Name + TEXT(": damages once"), Near->GetAttributes()->GetHealth(), 105.0f);
 		// The one in front is stopped by the second, so the push is measured on the last one hit
-		if (Player->MageClass == EMageClass::Fire)
-		{
-			TestTrue(Name + TEXT(": pushes away"), Near->GetActorLocation().X > 350.0);
-		}
-		else
-		{
-			TestTrue(Name + TEXT(": pushes away"), Second->GetActorLocation().X > 800.0);
-		}
-		// The fireball explodes on the first one, the others reach further
-		TestEqual(Name + TEXT(": second enemy"), Second->GetAttributes()->GetHealth(), Player->MageClass == EMageClass::Fire ? 150.0f : 105.0f);
+		TestTrue(Name + TEXT(": pushes away"), Second->GetActorLocation().X > 800.0);
+		TestEqual(Name + TEXT(": second enemy"), Second->GetAttributes()->GetHealth(), 105.0f);
 		TestEqual(Name + TEXT(": not behind"), Behind->GetAttributes()->GetHealth(), 150.0f);
+	}
+
+	// All cover the same: 5 meters wide and about 9 long
+	for (EMageClass Class : {EMageClass::Fire, EMageClass::Water, EMageClass::Earth, EMageClass::Wind})
+	{
+		FTestWorld Test;
+		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+		AMageBeetle* Left = Test.Spawn<AMageBeetle>(FVector(200.0f, -250.0f, 0.0f));
+		AMageBeetle* Right = Test.Spawn<AMageBeetle>(FVector(200.0f, 250.0f, 0.0f));
+		AMageBeetle* End = Test.Spawn<AMageBeetle>(FVector(900.0f, 0.0f, 0.0f));
+		AMageBeetle* TooWide = Test.Spawn<AMageBeetle>(FVector(500.0f, 420.0f, 0.0f));
+		AMageBeetle* TooFar = Test.Spawn<AMageBeetle>(FVector(1250.0f, 200.0f, 0.0f));
+
+		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+		Player->SetAsLocalPlayerController();
+		Player->MageClass = Class;
+		Player->Possess(Mage);
+		for (AMageBeetle* Each : {Left, Right, End, TooWide, TooFar})
+		{
+			Each->SetActorTickEnabled(false);
+		}
+
+		const FString Name = MageClasses::GetInfo(Class).Name;
+		Mage->ActivateSlot(EMageAbilitySlot::Strong);
+		Test.Advance(1.2f);
+		for (const AMageBeetle* Each : {Left, Right, End})
+		{
+			TestEqual(Name + TEXT(": inside the wave"), Each->GetAttributes()->GetHealth(), 105.0f);
+		}
+		for (const AMageBeetle* Each : {TooWide, TooFar})
+		{
+			TestEqual(Name + TEXT(": outside the wave"), Each->GetAttributes()->GetHealth(), 150.0f);
+		}
+		TestEqual(Name + TEXT(": gone"), Test.Count<AMageWave>(), 0);
 	}
 
 	// On a real floor, where friction stops it
@@ -732,7 +768,7 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Left click casts the fireball"), Test.Count<AMageProjectile>(), 1);
 	Hold(EKeys::RightMouseButton);
-	TestEqual(TEXT("Right click casts the big fireball"), Test.Count<AMageBigFireball>(), 1);
+	TestEqual(TEXT("Right click casts the flame wave"), Test.Count<AMageFlameWave>(), 1);
 	Hold(EKeys::Q);
 	TestEqual(TEXT("Q casts the explosion"), Test.Count<AMageFireZone>(), 1);
 	Hold(EKeys::E);
@@ -766,7 +802,7 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Water basic"), Test.Count<AMageWaterBall>(), 1);
 	Hold(EKeys::RightMouseButton);
-	TestEqual(TEXT("Water special"), Test.Count<AMageWave>(), 1);
+	TestEqual(TEXT("Water special"), Test.Count<AMageWaterWave>(), 1);
 	Hold(EKeys::One);
 	TestTrue(TEXT("Key 1 changes back to fire"), Mage->GetMageClass() == EMageClass::Fire);
 	TestFalse(TEXT("Changing class does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
@@ -777,7 +813,7 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Earth basic"), Test.Count<AMageRock>(), 1);
 	Hold(EKeys::RightMouseButton);
-	TestEqual(TEXT("Earth special"), Test.Count<AMageBoulder>(), 1);
+	TestEqual(TEXT("Earth special"), Test.Count<AMageBoulders>(), 1);
 
 	Test.Advance(5.0f);
 	Hold(EKeys::Four);

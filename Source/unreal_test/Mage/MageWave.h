@@ -7,10 +7,12 @@
 class AMageCharacterBase;
 class UProjectileMovementComponent;
 class USphereComponent;
-class UStaticMeshComponent;
 
-/** Wide wave that advances, damaging and pushing once every enemy it reaches. Ends at walls */
-UCLASS()
+/**
+ *  Wide wave that advances, damaging and pushing once every enemy it reaches. Ends at walls.
+ *  Shared by the strong attacks, so that all cover the same area: each class only adds its looks.
+ */
+UCLASS(Abstract)
 class AMageWave : public AActor
 {
 	GENERATED_BODY()
@@ -24,7 +26,6 @@ public:
 protected:
 
 	virtual void PostInitializeComponents() override;
-	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	UFUNCTION()
@@ -39,9 +40,6 @@ protected:
 	/** Only touches walls: enemies are found by the width of the wave */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<USphereComponent> Collision;
-
-	UPROPERTY(VisibleAnywhere, Category="Mage")
-	TObjectPtr<UStaticMeshComponent> Mesh;
 
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UProjectileMovementComponent> Movement;

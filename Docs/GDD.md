@@ -22,8 +22,8 @@ Each class has four abilities: a basic with a light hit, a strong one that knock
 
 | Class | Role | Basic (left click) | Strong (right click) | Area (Q) | Ultimate (E) |
 | --- | --- | --- | --- | --- | --- |
-| Fire | Area damage | Fireball | Great Fireball | Explosion | Meteor Shower |
-| Earth | Melee damage | Rock | Boulder | Spikes | Earthquake |
+| Fire | Area damage | Fireball | Flame Wave | Explosion | Meteor Shower |
+| Earth | Melee damage | Rock | Boulders | Spikes | Earthquake |
 | Water | Control and support | Water Ball | Wave | Geyser | Deluge |
 | Wind | Speed | Wind Blade | Gust | Tornado | Hurricane |
 
@@ -34,25 +34,25 @@ The values of each type are the same for every class, including the damage of Q:
 | Type | Damage | Cooldown | Reach |
 | --- | --- | --- | --- |
 | Basic | 20 | 0.4 s | Projectile that hits the first enemy |
-| Strong | 45 | 3 s | Knocks back about 4 m |
-| Area | 40 in total | 8 s | Radius of 3 or 4 m |
+| Strong | 45 | 3 s | Wave 5 m wide that travels about 9 m, hits each enemy once, knocks back about 4 m and stops at walls |
+| Area | 40 in total | 8 s | Radius of 4 m |
 | Ultimate | 100 in total, split into several hits | 40 s | Radius of 8 m |
 
 Details of each ability in the prototype:
 
 | Class | Ability | Effect |
 | --- | --- | --- |
-| Fire | Great Fireball | Bursts on impact and hits within a radius of 1.5 m |
-| Fire | Explosion | Where you aim, radius of 3 m: 20 damage when it bursts and another 20 if the enemy stays for the 4 s that the ground burns |
+| Fire | Flame Wave | A wall of flames |
+| Fire | Explosion | Where you aim, radius of 4 m: 20 damage when it bursts and another 20 if the enemy stays for the 4 s that the ground burns |
 | Fire | Meteor Shower | Where you aim, 5 hits in 4 s |
-| Water | Wave | Travels about 9 m and is 5 m wide; stops at walls |
+| Water | Wave | A wall of water |
 | Water | Geyser | 40 damage where you aim, radius of 4 m; erupts half a second after casting |
 | Water | Deluge | Where you aim, 5 hits in 5 s |
-| Earth | Boulder | Rolls about 10 m and goes through several enemies |
+| Earth | Boulders | A row of five rolling boulders |
 | Earth | Spikes | 40 damage around the mage, radius of 4 m |
 | Earth | Earthquake | Around the mage, 4 hits in 2.4 s |
 | Wind | Wind Blade | Flies faster: 26 m per second, compared with 16 for the others |
-| Wind | Gust | 5 m cone that hits everyone in front |
+| Wind | Gust | A front of air |
 | Wind | Tornado | 40 damage where you aim, radius of 4 m; split into 6 hits in 3 s |
 | Wind | Hurricane | Surrounds the mage and moves with them, 5 hits in 5 s; ends if the mage dies |
 

@@ -14,9 +14,9 @@ public:
 	UMageFireballAbility();
 };
 
-/** Explodes on impact */
+/** A wall of flames that advances along the ground */
 UCLASS()
-class UMageBigFireballAbility : public UMageStrongAbility
+class UMageFlameWaveAbility : public UMageStrongAbility
 {
 	GENERATED_BODY()
 protected:

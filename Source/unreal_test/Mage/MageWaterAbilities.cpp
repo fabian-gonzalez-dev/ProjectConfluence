@@ -2,7 +2,7 @@
 #include "MageCharacterBase.h"
 #include "MageGeyser.h"
 #include "MageStorm.h"
-#include "MageWave.h"
+#include "MageStrongAttacks.h"
 
 AMageWaterBall::AMageWaterBall()
 {
@@ -16,7 +16,7 @@ UMageWaterBallAbility::UMageWaterBallAbility()
 
 void UMageWaveAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	SpawnEffect<AMageWave>(Caster, GetLaunchTransform(Caster, AimPoint));
+	SpawnEffect<AMageWaterWave>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
 void UMageGeyserAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)

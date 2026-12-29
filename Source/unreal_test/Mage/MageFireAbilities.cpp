@@ -9,9 +9,9 @@ UMageFireballAbility::UMageFireballAbility()
 	ProjectileClass = AMageProjectile::StaticClass();
 }
 
-void UMageBigFireballAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+void UMageFlameWaveAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	SpawnEffect<AMageBigFireball>(Caster, GetLaunchTransform(Caster, AimPoint));
+	SpawnEffect<AMageFlameWave>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
 void UMageFireExplosionAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)

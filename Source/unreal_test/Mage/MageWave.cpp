@@ -1,11 +1,9 @@
 #include "MageWave.h"
 #include "Components/SphereComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "MageCharacterBase.h"
 #include "MageEffects.h"
-#include "MageVisuals.h"
 
 AMageWave::AMageWave()
 {
@@ -23,12 +21,6 @@ AMageWave::AMageWave()
 	Collision->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
 	RootComponent = Collision;
 
-	// A lying cylinder, half sunk in the floor
-	Mesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
-	Mesh->SetupAttachment(Collision);
-	Mesh->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -55.0f), FRotator(0.0f, 0.0f, 90.0f));
-	MageVisuals::SetShape(Mesh, TEXT("/Engine/BasicShapes/Cylinder"));
-
 	Movement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("Movement"));
 	Movement->InitialSpeed = 1100.0f;
 	Movement->MaxSpeed = 1100.0f;
@@ -40,15 +32,6 @@ void AMageWave::PostInitializeComponents()
 	Super::PostInitializeComponents();
 
 	Movement->OnProjectileStop.AddDynamic(this, &AMageWave::OnStopped);
-}
-
-void AMageWave::BeginPlay()
-{
-	Super::BeginPlay();
-
-	// The engine cylinder has a 50 unit radius and is 100 tall
-	Mesh->SetRelativeScale3D(FVector(HalfDepth / 50.0f, 2.0f, HalfWidth / 50.0f));
-	MageVisuals::SetColor(Mesh, FLinearColor(0.02f, 0.25f, 1.0f));
 }
 
 void AMageWave::Tick(float DeltaSeconds)

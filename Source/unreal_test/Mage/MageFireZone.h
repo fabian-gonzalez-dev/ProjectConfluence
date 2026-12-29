@@ -20,7 +20,7 @@ public:
 	float Damage = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float Radius = 300.0f;
+	float Radius = 400.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	int32 BurnCount = 4;

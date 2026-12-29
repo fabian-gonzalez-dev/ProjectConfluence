@@ -23,7 +23,7 @@ UMageRockAbility::UMageRockAbility()
 
 void UMageBoulderAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	SpawnEffect<AMageBoulder>(Caster, GetLaunchTransform(Caster, AimPoint));
+	SpawnEffect<AMageBoulders>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
 void UMageSpikesAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
