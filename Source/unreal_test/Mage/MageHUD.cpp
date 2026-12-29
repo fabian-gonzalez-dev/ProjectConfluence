@@ -42,7 +42,7 @@ void AMageHUD::DrawHUD()
 	const float Bottom = Canvas->ClipY - 60.0f;
 	if (!Player->IsAlive())
 	{
-		DrawText(TEXT("Has muerto"), FLinearColor::Red, Canvas->ClipX * 0.5f - 80.0f, Canvas->ClipY * 0.4f, nullptr, 2.0f);
+		DrawText(TEXT("You died"), FLinearColor::Red, Canvas->ClipX * 0.5f - 80.0f, Canvas->ClipY * 0.4f, nullptr, 2.0f);
 		return;
 	}
 
@@ -53,13 +53,13 @@ void AMageHUD::DrawHUD()
 		DrawText(FString::Printf(TEXT("%.0f / %.0f"), Attributes->GetHealth(), Attributes->GetMaxHealth()), FLinearColor::White, 150.0f, Bottom + 3.0f);
 	}
 	const FMageClassInfo Class = MageClasses::GetInfo(Player->GetMageClass());
-	const TCHAR* Keys[] = { TEXT("Izq."), TEXT("Der."), TEXT("Q"), TEXT("E") };
+	const TCHAR* Keys[] = { TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E") };
 	for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(Keys); ++Slot)
 	{
 		DrawSlot(Player, static_cast<EMageAbilitySlot>(Slot), FString::Printf(TEXT("%s %s"), Keys[Slot], *Class.Slots[Slot].Name),
 			Class.Slots[Slot].Ability ? Class.Color : FLinearColor(0.1f, 0.1f, 0.1f), 40.0f + Slot * 170.0f, Bottom - 36.0f);
 	}
-	DrawText(FString::Printf(TEXT("%s   (1 Fuego, 2 Agua, 3 Tierra, 4 Viento)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 62.0f);
+	DrawText(FString::Printf(TEXT("%s   (1 Fire, 2 Water, 3 Earth, 4 Wind)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 62.0f);
 }
 
 void AMageHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color)

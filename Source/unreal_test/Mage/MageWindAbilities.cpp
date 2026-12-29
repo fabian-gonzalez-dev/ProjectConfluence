@@ -27,11 +27,6 @@ void UMageGustAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector
 	SpawnEffect<AMageGust>(Caster, FTransform(Direction, Caster->GetActorLocation()));
 }
 
-UMageTornadoAbility::UMageTornadoAbility()
-{
-	Damage = 30.0f;
-}
-
 void UMageTornadoAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
 	SpawnEffect<AMageTornado>(Caster, FTransform(FindFloor(AimPoint)));

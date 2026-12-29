@@ -26,11 +26,6 @@ void UMageBoulderAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVec
 	SpawnEffect<AMageBoulder>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
-UMageSpikesAbility::UMageSpikesAbility()
-{
-	Damage = 40.0f;
-}
-
 void UMageSpikesAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
 	SpawnEffect<AMageSpikes>(Caster, GetFeetTransform(Caster));

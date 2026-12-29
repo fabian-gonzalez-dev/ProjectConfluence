@@ -36,20 +36,26 @@ void AMageFireZone::BeginPlay()
 
 	if (HasAuthority())
 	{
-		for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(GetInstigator<AMageCharacterBase>(), GetActorLocation(), Radius))
-		{
-			MageCombat::ApplyDamage(GetInstigator<AMageCharacterBase>(), Enemy, Damage);
-		}
-
-		BurnEnemies();
-		GetWorldTimerManager().SetTimer(BurnTimer, this, &AMageFireZone::BurnEnemies, 0.5f, true);
+		DamageEnemies(Damage * 0.5f);
+		// The last one comes shortly before the zone disappears
+		GetWorldTimerManager().SetTimer(BurnTimer, this, &AMageFireZone::Burn, InitialLifeSpan * 0.95f / BurnCount, true);
 	}
 }
 
-void AMageFireZone::BurnEnemies()
+void AMageFireZone::Burn()
 {
-	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(GetInstigator<AMageCharacterBase>(), GetActorLocation(), Radius))
+	if (++BurnsDone >= BurnCount)
 	{
-		MageCombat::ApplyBurn(GetInstigator<AMageCharacterBase>(), Enemy, BurnDamagePerSecond, BurnDuration);
+		GetWorldTimerManager().ClearTimer(BurnTimer);
+	}
+	DamageEnemies(Damage * 0.5f / BurnCount);
+}
+
+void AMageFireZone::DamageEnemies(float Amount)
+{
+	AMageCharacterBase* Caster = GetInstigator<AMageCharacterBase>();
+	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
+	{
+		MageCombat::ApplyDamage(Caster, Enemy, Amount);
 	}
 }

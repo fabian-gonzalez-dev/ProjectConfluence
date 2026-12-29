@@ -37,8 +37,6 @@ UCLASS()
 class UMageGeyserAbility : public UMageAreaAbility
 {
 	GENERATED_BODY()
-public:
-	UMageGeyserAbility();
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

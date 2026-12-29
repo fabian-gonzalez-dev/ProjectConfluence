@@ -99,6 +99,11 @@ void AMageBeetle::UpdateBehavior(AMageCharacter* Target)
 	}
 }
 
+void AMageBeetle::OnTargetLost()
+{
+	SetPhase(EMageBeetlePhase::Walk, 0.0f);
+}
+
 void AMageBeetle::SetPhase(EMageBeetlePhase NewPhase, float Duration)
 {
 	Phase = NewPhase;

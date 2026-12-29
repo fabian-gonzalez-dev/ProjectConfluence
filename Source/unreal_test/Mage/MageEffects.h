@@ -69,4 +69,7 @@ namespace MageCombat
 	TArray<AMageCharacterBase*> FindEnemies(const AMageCharacterBase* Caster, const FVector& Center, float Radius);
 
 	void ApplyInvulnerability(AMageCharacterBase* Target, float Duration);
+
+	/** Back to full health. Does nothing to the dead */
+	void HealFully(AMageCharacterBase* Target);
 }

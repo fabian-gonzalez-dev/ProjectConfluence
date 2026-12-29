@@ -1,199 +1,214 @@
-# Documento de diseño (GDD)
+# Game Design Document (GDD)
 
-## Concepto
+## Concept
 
-**¿Qué hace único al juego en una frase?**
+**What makes the game unique, in one sentence?**
 
-Un ARPG de magos en el que empiezas con un elemento básico y, al especializarte, lo combinas con otros para crear elementos nuevos (por ejemplo, agua + viento = hielo).
+A mage ARPG where you start with one basic element and, as you specialize, combine it with others to create new elements (for example, water + wind = ice).
 
-Inspiración: el kekkei genkai de Naruto.
+Inspiration: kekkei genkai from Naruto.
 
-**¿Cuáles son tres palabras que describan la sensación de jugar?**
+**What three words describe how it feels to play?**
 
-_Pendiente_
+_Pending_
 
-## Jugador
+## Player
 
-**¿Cuántas clases o escuelas de habilidades tendrá el jugador?**
+**How many classes or schools of abilities will the player have?**
 
-Cuatro clases de magia básica: fuego, tierra, agua y viento. Cada mago comienza con una.
+Four basic magic classes: fire, earth, water and wind. Each mage starts with one.
 
-Cada clase tiene cuatro habilidades: una básica de golpe leve, una fuerte que empuja, una de daño en área y una definitiva de gran alcance.
+Each class has four abilities: a basic with a light hit, a strong one that knocks back, one that deals area damage and an ultimate with a wide reach.
 
-| Clase | Papel | Básica (clic izq.) | Fuerte (clic der.) | Área (Q) | Definitiva (E) |
+| Class | Role | Basic (left click) | Strong (right click) | Area (Q) | Ultimate (E) |
 | --- | --- | --- | --- | --- | --- |
-| Fuego | Daño en área | Bola de fuego | Gran bola de fuego | Explosión | Lluvia de meteoros |
-| Tierra | Daño cuerpo a cuerpo | Roca | Peñasco | Picos | Terremoto |
-| Agua | Control y apoyo | Bola de agua | Ola | Géiser | Diluvio |
-| Viento | Velocidad | Cuchilla | Ráfaga | Tornado | Huracán |
+| Fire | Area damage | Fireball | Great Fireball | Explosion | Meteor Shower |
+| Earth | Melee damage | Rock | Boulder | Spikes | Earthquake |
+| Water | Control and support | Water Ball | Wave | Geyser | Deluge |
+| Wind | Speed | Wind Blade | Gust | Tornado | Hurricane |
 
-Por ahora las habilidades solo hacen daño: no ralentizan, inmovilizan ni arrastran a los enemigos. La única excepción es el empuje de la fuerte.
+For now abilities only deal damage: they do not slow, root or pull enemies. The only exception is the knockback of the strong ability.
 
-Los valores de cada tipo son iguales en todas las clases, salvo el daño de la Q:
+The values of each type are the same for every class, including the damage of Q:
 
-| Tipo | Daño | Enfriamiento | Alcance |
+| Type | Damage | Cooldown | Reach |
 | --- | --- | --- | --- |
-| Básica | 20 | 0,4 s | Proyectil que golpea al primer enemigo |
-| Fuerte | 45 | 3 s | Empuja unos 4 m |
-| Área | Según la clase | 8 s | Radio de 3 o 4 m |
-| Definitiva | 100 en total, repartido en varios golpes | 40 s | Radio de 8 m |
+| Basic | 20 | 0.4 s | Projectile that hits the first enemy |
+| Strong | 45 | 3 s | Knocks back about 4 m |
+| Area | 40 in total | 8 s | Radius of 3 or 4 m |
+| Ultimate | 100 in total, split into several hits | 40 s | Radius of 8 m |
 
-Detalle de cada habilidad en el prototipo:
+Details of each ability in the prototype:
 
-| Clase | Habilidad | Efecto |
+| Class | Ability | Effect |
 | --- | --- | --- |
-| Fuego | Gran bola de fuego | Estalla al chocar y golpea en un radio de 1,5 m |
-| Fuego | Explosión | 30 de daño donde apuntas, radio de 3 m; el suelo arde 4 s y quema 10 por segundo |
-| Fuego | Lluvia de meteoros | Donde apuntas, 5 golpes en 4 s |
-| Agua | Ola | Avanza unos 9 m con 5 m de ancho; se detiene en las paredes |
-| Agua | Géiser | 40 de daño donde apuntas, radio de 4 m; brota medio segundo después de lanzarlo |
-| Agua | Diluvio | Donde apuntas, 5 golpes en 5 s |
-| Tierra | Peñasco | Rueda unos 10 m y atraviesa a varios enemigos |
-| Tierra | Picos | 40 de daño alrededor del mago, radio de 4 m |
-| Tierra | Terremoto | Alrededor del mago, 4 golpes en 2,4 s |
-| Viento | Cuchilla | Vuela más rápido: 26 m por segundo, frente a 16 las demás |
-| Viento | Ráfaga | Cono de 5 m que golpea a todos los que tiene delante |
-| Viento | Tornado | 30 de daño donde apuntas, radio de 4 m; 6 golpes en 3 s |
-| Viento | Huracán | Rodea al mago y se mueve con él, 5 golpes en 5 s; termina si el mago muere |
+| Fire | Great Fireball | Bursts on impact and hits within a radius of 1.5 m |
+| Fire | Explosion | Where you aim, radius of 3 m: 20 damage when it bursts and another 20 if the enemy stays for the 4 s that the ground burns |
+| Fire | Meteor Shower | Where you aim, 5 hits in 4 s |
+| Water | Wave | Travels about 9 m and is 5 m wide; stops at walls |
+| Water | Geyser | 40 damage where you aim, radius of 4 m; erupts half a second after casting |
+| Water | Deluge | Where you aim, 5 hits in 5 s |
+| Earth | Boulder | Rolls about 10 m and goes through several enemies |
+| Earth | Spikes | 40 damage around the mage, radius of 4 m |
+| Earth | Earthquake | Around the mage, 4 hits in 2.4 s |
+| Wind | Wind Blade | Flies faster: 26 m per second, compared with 16 for the others |
+| Wind | Gust | 5 m cone that hits everyone in front |
+| Wind | Tornado | 40 damage where you aim, radius of 4 m; split into 6 hits in 3 s |
+| Wind | Hurricane | Surrounds the mage and moves with them, 5 hits in 5 s; ends if the mage dies |
 
-Las habilidades que se lanzan donde apuntas llegan hasta 10 m del mago. Los hechizos no dañan a los compañeros.
+Abilities cast where you aim reach up to 10 m from the mage. Spells do not damage teammates.
 
-**¿Puede combinarlas en una misma build?**
+**Can they be combined in the same build?**
 
-Sí, con un límite de dos elementos por mago por ahora. Al combinarlos, tu clase cambia por completo a la del elemento nuevo y sus habilidades sustituyen a las que tenías.
+Yes, with a limit of two elements per mage for now. When you combine them, your class changes completely to that of the new element, and its abilities replace the ones you had.
 
-| Combinación | Clase resultante |
+| Combination | Resulting class |
 | --- | --- |
-| Agua + viento | Hielo |
-| Fuego + tierra | Lava |
-| Fuego + agua | Vapor |
-| Fuego + viento | Rayo |
-| Tierra + agua | Madera |
-| Tierra + viento | Arena |
+| Water + wind | Ice |
+| Fire + earth | Lava |
+| Fire + water | Steam |
+| Fire + wind | Lightning |
+| Earth + water | Wood |
+| Earth + wind | Sand |
 
-Cada clase combinada conserva algo reconocible de sus dos elementos de origen.
+Each combined class keeps something recognizable from its two original elements.
 
-| Clase | Básica | Especial |
+| Class | Basic | Special |
 | --- | --- | --- |
-| Hielo | Lanza de hielo: rápida como el viento, ralentiza como el agua | Ventisca: agrupa enemigos y los congela |
+| Ice | Ice Lance: fast like wind, slows like water | Blizzard: gathers enemies and freezes them |
 
-_Pendiente: pasar el hielo a cuatro habilidades, como las clases básicas._
+_Pending: give ice four abilities, like the basic classes._
 
-_Pendiente: habilidades de lava, vapor, rayo, madera y arena._
+_Pending: abilities for lava, steam, lightning, wood and sand._
 
-## Combate
+## Combat
 
-**¿Qué habilidad de movilidad tendrá el jugador (teletransporte, dash, esquiva)?**
+**What mobility ability will the player have (teleport, dash, dodge)?**
 
-Ninguna por ahora.
+None for now.
 
-**¿El combate será de apuntar y disparar, o de preparar y encadenar habilidades?**
+**Will combat be about aiming and shooting, or about setting up and chaining abilities?**
 
-Muy simple: apuntar y disparar las habilidades de tu clase de magia.
+Very simple: aim and shoot the abilities of your magic class.
 
-- El ataque básico hace el mismo daño y tiene la misma velocidad de ataque en todas las clases, sin excepciones.
-- Todas las clases tienen la misma vida: 100.
-- Al mantener el clic izquierdo, el ataque básico se repite solo.
-- La rueda del ratón acerca y aleja la cámara.
-- El mago reaparece 3 segundos después de morir y es invulnerable durante 2 segundos.
+- The basic attack has the same damage and attack speed for every class, without exceptions.
+- Every class has the same health: 100.
+- Holding the left click repeats the basic attack automatically.
+- The mouse wheel moves the camera closer or farther away.
+- The mage respawns 3 seconds after dying and is invulnerable for 2 seconds.
 
-Controles:
+Controls:
 
-| Control | Acción |
+| Control | Action |
 | --- | --- |
-| WASD | Moverse |
-| Ratón | Apuntar |
-| Clic izquierdo | Básica |
-| Clic derecho | Fuerte |
-| Q | Área |
-| E | Definitiva |
-| Rueda | Zoom |
-| 1, 2, 3, 4 | Cambiar a fuego, agua, tierra o viento (provisional, solo para probar) |
+| WASD | Move |
+| Mouse | Aim |
+| Left click | Basic |
+| Right click | Strong |
+| Q | Area |
+| E | Ultimate |
+| Wheel | Zoom |
+| 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
 
-Cambiar de clase no reinicia los enfriamientos, y la clase se conserva al morir.
+Switching class does not reset cooldowns; dying does. The class is kept after dying.
 
-## Progresión
+## Progression
 
-**¿El personaje sube solo por nivel o también con un árbol de habilidades?**
+**Does the character advance only by level, or also with a skill tree?**
 
-Con un árbol de clases: empiezas en un elemento básico y, al sumar el segundo, pasas a la clase combinada.
+With a class tree: you start with a basic element and, when you add the second one, you move to the combined class.
 
-El personaje también sube de nivel, y el segundo elemento se desbloquea al llegar a cierto nivel. En el prototipo ese nivel será muy bajo, para probarlo rápido.
+The character also levels up, and the second element unlocks at a certain level. In the prototype that level will be very low, to test it quickly.
 
-_Pendiente: nivel exacto de desbloqueo._
+_Pending: exact unlock level._
 
-**¿Se puede cambiar la build sin empezar de nuevo?**
+**Can the build be changed without starting over?**
 
-Sí. La combinación se puede deshacer, pero cuesta un recurso que hay que farmear.
+Yes. The combination can be undone, but it costs a resource that has to be farmed.
 
-_Pendiente: qué recurso es, de dónde sale y cuánto cuesta._
+_Pending: which resource it is, where it comes from and how much it costs._
 
-## Botín
+## Loot
 
-**¿El equipo cambia las habilidades o solo las estadísticas?**
+**Does equipment change abilities or only stats?**
 
-_Pendiente_
+_Pending_
 
-**¿Cuántos niveles de rareza tendrán los objetos?**
+**How many rarity levels will items have?**
 
-_Pendiente_
+_Pending_
 
-## Mundo
+## World
 
-**¿El juego tendrá un mapa único, actos separados o zonas generadas al azar?**
+**Will the game have a single map, separate acts or randomly generated zones?**
 
-_Pendiente_
+Separate zones, connected by portals. You start in a city and travel from it to the hunting zones.
 
-**¿Cuántas horas de contenido quieres en la primera versión?**
-
-_Pendiente_
-
-## Enemigos
-
-**¿Cuántos tipos de enemigo básicos quieres en el prototipo?**
-
-Cuatro enemigos distintos, todos monstruos pequeños.
-
-| Enemigo | Comportamiento | Qué pone a prueba |
+| Zone | What it is | How to get there |
 | --- | --- | --- |
-| Slime | Lento, va directo hacia ti | Aprender a apuntar |
-| Murciélago | Rápido y frágil, ataca en grupo | Daño en área |
-| Duende lanzador | Guarda distancia y dispara | Moverse y priorizar objetivos |
-| Escarabajo acorazado | Resistente, embiste en línea recta | Posicionarse y esquivar |
+| City | Starting zone and safehouse: monsters neither appear nor enter | It is where you start and where you respawn after dying |
+| Hunting Zone 1 | Forest with rocks, home to the four small monsters | Through the portal in the north of the city |
 
-Valores actuales en el prototipo (el mago tiene 100 de vida y velocidad 500):
+- To use a portal, just walk into it.
+- Each player travels on their own: some can be in the city while others hunt.
+- The hunting zone has its own portal back to the city.
+- Arriving in the city restores all your health.
+- On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
-| Enemigo | Vida | Velocidad | Ataque |
+The game starts in this map (`Lvl_World`).
+
+_Pending: which services the city will have (shops, characters)._
+
+**How many hours of content do you want in the first version?**
+
+_Pending_
+
+## Enemies
+
+**How many basic enemy types do you want in the prototype?**
+
+Four different enemies, all of them small monsters.
+
+| Enemy | Behavior | What it tests |
+| --- | --- | --- |
+| Slime | Slow, goes straight at you | Learning to aim |
+| Bat | Fast and fragile, attacks in groups | Area damage |
+| Goblin thrower | Keeps its distance and shoots | Moving and prioritizing targets |
+| Armored beetle | Tough, charges in a straight line | Positioning and dodging |
+
+Current values in the prototype (the mage has 100 health and a speed of 500):
+
+| Enemy | Health | Speed | Attack |
 | --- | --- | --- | --- |
-| Slime | 60 | 220 | 10 por segundo al contacto |
-| Murciélago | 20 | 380 | 5 por segundo al contacto; avanza en zigzag y aparece en grupos de 3 |
-| Duende lanzador | 40 | 260 | Piedra de 10 cada 2 s, esquivable; se mantiene entre 4,5 y 7,5 m y no dispara a través de paredes |
-| Escarabajo acorazado | 150 | 130 | Embestida de 25 que empuja: avisa en rojo 0,8 s, embiste en línea recta y descansa 1,5 s |
+| Slime | 60 | 220 | 10 per second on contact |
+| Bat | 20 | 380 | 5 per second on contact; moves in zigzag and appears in groups of 3 |
+| Goblin thrower | 40 | 260 | Stone that deals 10 every 2 s and can be dodged; stays between 4.5 and 7.5 m away and does not shoot through walls |
+| Armored beetle | 150 | 130 | Charge that deals 25 and pushes: warns in red for 0.8 s, charges in a straight line and rests for 1.5 s |
 
-El mapa de prueba mantiene cerca de los jugadores hasta 2 slimes, 3 murciélagos, 1 duende y 1 escarabajo.
+Monsters belong to their hunting zone: they only appear while a player is inside. The first zone keeps up to 2 slimes, 3 bats, 1 goblin and 1 beetle at a time, and replaces the missing ones in random order. They see players up to 25 m away.
 
-**¿Habrá jefes en la primera versión?**
+**Will there be bosses in the first version?**
 
-Por ahora no.
+Not for now.
 
-## Cooperativo
+## Co-op
 
-**¿Será para un jugador o también cooperativo?**
+**Will it be single-player or also co-op?**
 
-Ambos: se puede jugar solo o en grupos de hasta 4 jugadores.
+Both: it can be played alone or in groups of up to 4 players.
 
-## Historia
+## Story
 
-**¿Hay una historia central o el juego será más de sistemas y builds?**
+**Is there a central story, or will the game be more about systems and builds?**
 
-_Pendiente_
+_Pending_
 
-## Alcance del prototipo
+## Prototype scope
 
-**¿Cuántas habilidades, enemigos y zonas quieres en el primer prototipo?**
+**How many abilities, enemies and zones do you want in the first prototype?**
 
-- Clases: fuego, tierra, agua y viento, y al final hielo para probar las combinaciones
-- Habilidades: 4 por clase (básica, fuerte, área y definitiva), 20 en total
-- Zonas: una zona inicial
-- Enemigos: 4 monstruos pequeños distintos
-- Jefes: ninguno
+- Classes: fire, earth, water and wind, and finally ice to test combinations
+- Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
+- Zones: the starting city and one hunting zone
+- Enemies: 4 different small monsters
+- Bosses: none

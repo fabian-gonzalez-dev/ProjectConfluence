@@ -14,11 +14,6 @@ void UMageBigFireballAbility::ExecuteOnServer(AMageCharacterBase* Caster, const 
 	SpawnEffect<AMageBigFireball>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
-UMageFireExplosionAbility::UMageFireExplosionAbility()
-{
-	Damage = 30.0f;
-}
-
 void UMageFireExplosionAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
 	SpawnEffect<AMageFireZone>(Caster, FTransform(FindFloor(AimPoint)));

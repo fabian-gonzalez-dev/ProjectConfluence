@@ -26,7 +26,9 @@
 #include "MageFireZone.h"
 #include "MageGeyser.h"
 #include "MageGoblin.h"
+#include "MageHuntingZone.h"
 #include "MagePlayerController.h"
+#include "MagePortal.h"
 #include "MageProjectile.h"
 #include "MageSpikes.h"
 #include "MageStorm.h"
@@ -152,7 +154,7 @@ bool FMageBasicsTest::RunTest(const FString& Parameters)
 	const FRule Rules[] = {
 		{ UMageBasicAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
 		{ UMageStrongAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
-		{ UMageAreaAbility::StaticClass(), { TEXT("Cooldown") } },
+		{ UMageAreaAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
 		{ UMageUltimateAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
 	};
 
@@ -202,14 +204,15 @@ bool FMageFireTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("No friendly fire"), Ally->GetAttributes()->GetHealth(), 100.0f);
 	TestEqual(TEXT("Projectile gone"), Test.Count<AMageProjectile>(), 0);
 
-	// 30 from the explosion, then the burning ground finishes it off
+	// 20 from the explosion and 20 from the burning ground
 	TestTrue(TEXT("Explosion cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
-	TestEqual(TEXT("Explosion damage"), Slime->GetAttributes()->GetHealth(), 10.0f);
+	TestEqual(TEXT("Explosion damage"), Slime->GetAttributes()->GetHealth(), 20.0f);
 	Test.Advance(1.3f);
-	TestFalse(TEXT("Slime burned to death"), Slime->IsAlive());
+	TestEqual(TEXT("Burning ground"), Slime->GetAttributes()->GetHealth(), 15.0f);
 	TestEqual(TEXT("Mage unharmed"), Mage->GetAttributes()->GetHealth(), 100.0f);
 
 	Test.Advance(3.0f);
+	TestFalse(TEXT("40 in total"), Slime->IsAlive());
 	TestEqual(TEXT("Fire zone gone"), Test.Count<AMageFireZone>(), 0);
 	return true;
 }
@@ -314,7 +317,7 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Tornado cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
 	Test.Advance(3.4f);
 	TestEqual(TEXT("Tornado gone"), Test.Count<AMageTornado>(), 0);
-	TestEqual(TEXT("Total damage"), Side->GetAttributes()->GetHealth(), 30.0f);
+	TestEqual(TEXT("Total damage"), FMath::RoundToFloat(Side->GetAttributes()->GetHealth()), 20.0f);
 	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
 	TestEqual(TEXT("Ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
 	TestEqual(TEXT("Does not move enemies"), Side->GetActorLocation(), FVector(600.0f, 350.0f, 0.0f));
@@ -581,6 +584,111 @@ bool FMageBeetleTest::RunTest(const FString& Parameters)
 		Test.Advance(1.6f);
 		TestTrue(TEXT("A wall ends the charge"), Beetle->GetPhase() == EMageBeetlePhase::Rest);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMagePortalTest, "Mage.Portal", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMagePortalTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMagePortal* City = Test.World->SpawnActor<AMagePortal>(FVector(300.0f, 0.0f, 0.0f), FRotator(0.0f, 180.0f, 0.0f));
+	AMagePortal* Hunt = Test.World->SpawnActor<AMagePortal>(FVector(4000.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	City->Destination = Hunt;
+	Hunt->Destination = City;
+	City->bHealsOnArrival = true;
+
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	APlayerController* Player = Test.World->SpawnActor<APlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->Possess(Mage);
+	MageCombat::ApplyDamage(nullptr, Mage, 40.0f);
+
+	// The slime chases the mage through the portal, but cannot follow
+	AMageSlime* Slime = Test.SpawnWalking<AMageSlime>(-250.0f, 0.0f);
+	for (int32 Frame = 0; Frame < 60; ++Frame)
+	{
+		Mage->AddMovementInput(FVector::ForwardVector);
+		Test.Advance(0.01f);
+		if (Mage->GetActorLocation().X > 2000.0)
+		{
+			break;
+		}
+	}
+	TestTrue(FString::Printf(TEXT("Arrives in front of the other portal (%.0f)"), Mage->GetActorLocation().X),
+		FMath::IsNearlyEqual(Mage->GetActorLocation().X, 4250.0, 30.0));
+	const float Health = Mage->GetAttributes()->GetHealth();
+	MageCombat::ApplyDamage(nullptr, Mage, 10.0f);
+	TestTrue(TEXT("The hunting zone does not heal"), Health <= 60.0f);
+	TestEqual(TEXT("Protected on arrival"), Mage->GetAttributes()->GetHealth(), Health);
+
+	Slime->SetActorLocation(FVector(300.0f, 0.0f, 50.0f));
+	Test.Advance(1.0f);
+	TestTrue(TEXT("Monsters do not travel"), Slime->GetActorLocation().X < 1000.0);
+	TestTrue(TEXT("Does not bounce back"), Mage->GetActorLocation().X > 4000.0);
+
+	Mage->SetActorLocation(FVector(4000.0f, 0.0f, 100.0f));
+	Test.Advance(0.1f);
+	TestTrue(FString::Printf(TEXT("The way back works (%.0f)"), Mage->GetActorLocation().X), FMath::IsNearlyEqual(Mage->GetActorLocation().X, 50.0, 30.0));
+	TestEqual(TEXT("The city heals"), Mage->GetAttributes()->GetHealth(), Mage->GetAttributes()->GetMaxHealth());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageZoneTest, "Mage.Zone", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageZoneTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageHuntingZone* Zone = Test.World->SpawnActor<AMageHuntingZone>(FVector(3000.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Zone->Extent = FVector(1500.0f, 1500.0f, 500.0f);
+	// Covers part of the zone, to check that nothing appears on top
+	Test.AddBlock(FVector(3000.0f, 1000.0f, 0.0f), FVector(2000.0f, 600.0f, 200.0f));
+
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	Test.Advance(8.0f);
+	TestEqual(TEXT("Nothing appears while nobody is inside"), Test.Count<AMageEnemy>(), 0);
+
+	Mage->SetActorLocation(FVector(3000.0f, 0.0f, 100.0f));
+	TArray<AMageEnemy*> Seen;
+	for (int32 Step = 0; Step < 100; ++Step)
+	{
+		// Kept alive during the whole test
+		MageCombat::ApplyInvulnerability(Mage, 1.0f);
+		Test.Advance(0.1f);
+		for (AMageEnemy* Enemy : TActorRange<AMageEnemy>(Test.World))
+		{
+			if (!Seen.Contains(Enemy))
+			{
+				Seen.Add(Enemy);
+				Enemy->SetActorTickEnabled(false);
+				TestTrue(TEXT("Appears inside the zone"), Zone->Contains(Enemy->GetActorLocation()));
+				TestTrue(TEXT("Appears on the floor"), Enemy->GetActorLocation().Z < 100.0);
+			}
+		}
+	}
+	TestEqual(TEXT("All of them and no more"), Seen.Num(), 7);
+
+	// Killing one kind as soon as it appears does not keep the others away
+	FTestWorld Hunt;
+	Hunt.AddFloor();
+	Hunt.World->SpawnActor<AMageHuntingZone>(FVector::ZeroVector, FRotator::ZeroRotator);
+	AMageCharacter* Hunter = Hunt.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	for (int32 Step = 0; Step < 450; ++Step)
+	{
+		MageCombat::ApplyInvulnerability(Hunter, 1.0f);
+		Hunt.Advance(0.1f);
+		for (AMageEnemy* Enemy : TActorRange<AMageEnemy>(Hunt.World))
+		{
+			Enemy->SetActorTickEnabled(false);
+			if (Enemy->IsA<AMageSlime>() && Enemy->IsAlive())
+			{
+				MageCombat::ApplyDamage(nullptr, Enemy, 1000.0f);
+			}
+		}
+	}
+	TestEqual(TEXT("Bats appear"), Hunt.Count<AMageBat>(), 3);
+	TestEqual(TEXT("The goblin appears"), Hunt.Count<AMageGoblin>(), 1);
+	TestEqual(TEXT("The beetle appears"), Hunt.Count<AMageBeetle>(), 1);
 	return true;
 }
 

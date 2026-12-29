@@ -28,8 +28,6 @@ UCLASS()
 class UMageFireExplosionAbility : public UMageAreaAbility
 {
 	GENERATED_BODY()
-public:
-	UMageFireExplosionAbility();
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

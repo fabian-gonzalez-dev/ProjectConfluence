@@ -161,3 +161,11 @@ void MageCombat::ApplyInvulnerability(AMageCharacterBase* Target, float Duration
 {
 	ApplyEffect(nullptr, Target, UMageInvulnerableEffect::StaticClass(), MageTags::Data_Duration, Duration, 0.0f, MageTags::State_Invulnerable);
 }
+
+void MageCombat::HealFully(AMageCharacterBase* Target)
+{
+	if (Target && Target->HasAuthority() && Target->IsAlive())
+	{
+		Target->GetAbilitySystemComponent()->SetNumericAttributeBase(UMageAttributeSet::GetHealthAttribute(), Target->GetAttributes()->GetMaxHealth());
+	}
+}

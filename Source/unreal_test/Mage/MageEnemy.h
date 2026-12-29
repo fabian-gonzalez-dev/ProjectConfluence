@@ -26,6 +26,9 @@ protected:
 	/** Server only, every frame while alive and with a living player */
 	virtual void UpdateBehavior(AMageCharacter* Target) {}
 
+	/** Server only, when there is no longer anyone near */
+	virtual void OnTargetLost() {}
+
 	bool IsTouching(const AMageCharacterBase* Other) const;
 
 	/** Hurts the target if it is touching it, at most once per attack interval */
@@ -43,9 +46,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float AttackInterval = 1.0f;
 
+	/** Players farther than this are ignored */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float SightRange = 2500.0f;
+
 	double NextAttackTime = 0.0;
 
 private:
 
 	AMageCharacter* FindNearestPlayer() const;
+
+	bool bHasTarget = false;
 };

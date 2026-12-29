@@ -117,7 +117,7 @@ public:
 	UMageStrongAbility();
 };
 
-/** Base for the Q of every class. Same rate for all, each with its own damage */
+/** Base for the Q of every class. Same damage and rate for all. It is the total taken by an enemy that stays inside */
 UCLASS(Abstract)
 class UMageAreaAbility : public UMageAbility
 {

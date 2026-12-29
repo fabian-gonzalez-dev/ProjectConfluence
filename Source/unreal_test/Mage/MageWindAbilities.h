@@ -37,8 +37,6 @@ UCLASS()
 class UMageTornadoAbility : public UMageAreaAbility
 {
 	GENERATED_BODY()
-public:
-	UMageTornadoAbility();
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

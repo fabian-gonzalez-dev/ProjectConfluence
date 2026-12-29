@@ -34,6 +34,7 @@ UMageStrongAbility::UMageStrongAbility()
 UMageAreaAbility::UMageAreaAbility()
 {
 	Cooldown = 8.0f;
+	Damage = 40.0f;
 	MaxRange = 1000.0f;
 	CooldownTags.AddTag(MageTags::Cooldown_Area);
 }

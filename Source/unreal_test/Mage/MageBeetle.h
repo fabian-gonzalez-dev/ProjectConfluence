@@ -32,6 +32,7 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void UpdateBehavior(AMageCharacter* Target) override;
+	virtual void OnTargetLost() override;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float ChargeRange = 700.0f;

@@ -37,8 +37,6 @@ UCLASS()
 class UMageSpikesAbility : public UMageAreaAbility
 {
 	GENERATED_BODY()
-public:
-	UMageSpikesAbility();
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

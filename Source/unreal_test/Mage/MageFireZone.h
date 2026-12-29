@@ -6,7 +6,7 @@
 
 class UStaticMeshComponent;
 
-/** Explodes when it appears and then burns the enemies that stand on it */
+/** Explodes when it appears and then hurts the enemies that stand on it */
 UCLASS()
 class AMageFireZone : public AActor
 {
@@ -16,18 +16,14 @@ public:
 
 	AMageFireZone();
 
-	/** Of the explosion */
+	/** Half in the explosion and half on the burning ground, for an enemy that stays from beginning to end */
 	float Damage = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 300.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float BurnDamagePerSecond = 10.0f;
-
-	/** How long an enemy keeps burning after leaving the zone */
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float BurnDuration = 1.5f;
+	int32 BurnCount = 4;
 
 protected:
 
@@ -38,7 +34,9 @@ protected:
 
 private:
 
-	void BurnEnemies();
+	void DamageEnemies(float Amount);
+	void Burn();
 
 	FTimerHandle BurnTimer;
+	int32 BurnsDone = 0;
 };

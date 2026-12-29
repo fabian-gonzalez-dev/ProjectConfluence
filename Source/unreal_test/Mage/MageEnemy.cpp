@@ -39,7 +39,13 @@ void AMageEnemy::Tick(float DeltaSeconds)
 	{
 		if (AMageCharacter* Target = FindNearestPlayer())
 		{
+			bHasTarget = true;
 			UpdateBehavior(Target);
+		}
+		else if (bHasTarget)
+		{
+			bHasTarget = false;
+			OnTargetLost();
 		}
 	}
 }
@@ -63,7 +69,7 @@ void AMageEnemy::TryContactAttack(AMageCharacter* Target)
 AMageCharacter* AMageEnemy::FindNearestPlayer() const
 {
 	AMageCharacter* Nearest = nullptr;
-	double NearestDistance = TNumericLimits<double>::Max();
+	double NearestDistance = FMath::Square(SightRange);
 	for (AMageCharacter* Player : TActorRange<AMageCharacter>(GetWorld()))
 	{
 		const double Distance = FVector::DistSquared(Player->GetActorLocation(), GetActorLocation());

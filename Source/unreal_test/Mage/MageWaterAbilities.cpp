@@ -19,11 +19,6 @@ void UMageWaveAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector
 	SpawnEffect<AMageWave>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
-UMageGeyserAbility::UMageGeyserAbility()
-{
-	Damage = 40.0f;
-}
-
 void UMageGeyserAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
 	SpawnEffect<AMageGeyser>(Caster, FTransform(FindFloor(AimPoint)));
