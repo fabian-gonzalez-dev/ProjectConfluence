@@ -38,7 +38,7 @@ void AMageFireZone::BeginPlay()
 	{
 		for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(GetInstigator<AMageCharacterBase>(), GetActorLocation(), Radius))
 		{
-			MageCombat::ApplyDamage(GetInstigator<AMageCharacterBase>(), Enemy, ExplosionDamage);
+			MageCombat::ApplyDamage(GetInstigator<AMageCharacterBase>(), Enemy, Damage);
 		}
 
 		BurnEnemies();

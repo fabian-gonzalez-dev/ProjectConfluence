@@ -64,9 +64,12 @@ void AMageProjectile::OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor
 		return;
 	}
 
-	bSpent = true;
+	bSpent = !bPiercing;
 	HitEnemy(Caster, Target);
-	Destroy();
+	if (bSpent)
+	{
+		Destroy();
+	}
 }
 
 void AMageProjectile::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy)
@@ -76,8 +79,10 @@ void AMageProjectile::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* E
 
 void AMageProjectile::OnStopped(const FHitResult& Hit)
 {
-	if (HasAuthority())
+	if (HasAuthority() && !bSpent)
 	{
+		bSpent = true;
+		HitWall();
 		Destroy();
 	}
 }

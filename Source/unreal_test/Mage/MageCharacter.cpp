@@ -77,8 +77,13 @@ void AMageCharacter::SetMageClass(EMageClass NewClass)
 	MageClass = NewClass;
 	const FMageClassInfo Info = MageClasses::GetInfo(MageClass);
 	AbilitySystem->ClearAllAbilities();
-	AbilitySystem->GiveAbility(FGameplayAbilitySpec(Info.Basic, 1, static_cast<int32>(EMageAbilitySlot::Basic)));
-	AbilitySystem->GiveAbility(FGameplayAbilitySpec(Info.Special, 1, static_cast<int32>(EMageAbilitySlot::Special)));
+	for (int32 Slot = 0; Slot < static_cast<int32>(EMageAbilitySlot::Count); ++Slot)
+	{
+		if (Info.Slots[Slot].Ability)
+		{
+			AbilitySystem->GiveAbility(FGameplayAbilitySpec(Info.Slots[Slot].Ability, 1, Slot));
+		}
+	}
 }
 
 void AMageCharacter::OnSelectClass(EMageClass NewClass)
@@ -167,8 +172,6 @@ void AMageCharacter::CreateInput()
 
 	MoveAction = NewObject<UInputAction>(this);
 	MoveAction->ValueType = EInputActionValueType::Axis2D;
-	BasicAction = NewObject<UInputAction>(this);
-	SpecialAction = NewObject<UInputAction>(this);
 	ZoomAction = NewObject<UInputAction>(this);
 	ZoomAction->ValueType = EInputActionValueType::Axis1D;
 	FireAction = NewObject<UInputAction>(this);
@@ -194,8 +197,14 @@ void AMageCharacter::CreateInput()
 	MapMove(EKeys::D, false, false);
 	MapMove(EKeys::A, false, true);
 
-	InputMapping->MapKey(BasicAction, EKeys::LeftMouseButton);
-	InputMapping->MapKey(SpecialAction, EKeys::RightMouseButton);
+	// In the order of EMageAbilitySlot
+	CastActions.Reset();
+	for (const FKey& Key : {EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::Q, EKeys::E})
+	{
+		UInputAction* Action = NewObject<UInputAction>(this);
+		InputMapping->MapKey(Action, Key);
+		CastActions.Add(Action);
+	}
 	InputMapping->MapKey(ZoomAction, EKeys::MouseWheelAxis);
 	InputMapping->MapKey(FireAction, EKeys::One);
 	InputMapping->MapKey(WaterAction, EKeys::Two);
@@ -220,8 +229,10 @@ void AMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	// "Triggered" fires every frame while held, so holding the button keeps casting as soon as the cooldown ends
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnMove);
-	Input->BindAction(BasicAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnBasic);
-	Input->BindAction(SpecialAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnSpecial);
+	for (int32 Slot = 0; Slot < CastActions.Num(); ++Slot)
+	{
+		Input->BindAction(CastActions[Slot], ETriggerEvent::Triggered, this, &AMageCharacter::OnCast, static_cast<EMageAbilitySlot>(Slot));
+	}
 	Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnZoom);
 	Input->BindAction(FireAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Fire);
 	Input->BindAction(WaterAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Water);
@@ -237,14 +248,9 @@ void AMageCharacter::OnMove(const FInputActionValue& Value)
 	AddMovementInput(FVector::RightVector, Input.X);
 }
 
-void AMageCharacter::OnBasic()
+void AMageCharacter::OnCast(EMageAbilitySlot Slot)
 {
-	ActivateSlot(EMageAbilitySlot::Basic);
-}
-
-void AMageCharacter::OnSpecial()
-{
-	ActivateSlot(EMageAbilitySlot::Special);
+	ActivateSlot(Slot);
 }
 
 void AMageCharacter::OnZoom(const FInputActionValue& Value)

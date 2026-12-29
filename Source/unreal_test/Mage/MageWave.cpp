@@ -76,7 +76,7 @@ void AMageWave::Tick(float DeltaSeconds)
 
 		AlreadyHit.Add(Enemy);
 		MageCombat::ApplyDamage(Caster, Enemy, Damage);
-		MageCombat::Push(Enemy, GetActorForwardVector() * PushSpeed + FVector(0.0f, 0.0f, PushLift));
+		MageCombat::Knockback(Enemy, GetActorForwardVector());
 	}
 }
 

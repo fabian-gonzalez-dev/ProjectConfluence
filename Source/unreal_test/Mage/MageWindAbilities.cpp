@@ -1,9 +1,9 @@
 #include "MageWindAbilities.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/World.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "MageCharacterBase.h"
-#include "MageTags.h"
+#include "MageStorm.h"
+#include "MageStrongAttacks.h"
 #include "MageTornado.h"
 
 AMageWindBlade::AMageWindBlade()
@@ -21,19 +21,23 @@ UMageWindBladeAbility::UMageWindBladeAbility()
 	ProjectileClass = AMageWindBlade::StaticClass();
 }
 
+void UMageGustAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	const FRotator Direction = GetLaunchTransform(Caster, AimPoint).Rotator();
+	SpawnEffect<AMageGust>(Caster, FTransform(Direction, Caster->GetActorLocation()));
+}
+
 UMageTornadoAbility::UMageTornadoAbility()
 {
-	Cooldown = 5.0f;
 	Damage = 30.0f;
-	MaxRange = 1000.0f;
-	CooldownTags.AddTag(MageTags::Cooldown_Special);
 }
 
 void UMageTornadoAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	const FTransform Transform(FindFloor(AimPoint));
-	AMageTornado* Tornado = GetWorld()->SpawnActorDeferred<AMageTornado>(AMageTornado::StaticClass(), Transform,
-		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	Tornado->TotalDamage = Damage;
-	Tornado->FinishSpawning(Transform);
+	SpawnEffect<AMageTornado>(Caster, FTransform(FindFloor(AimPoint)));
+}
+
+void UMageHurricaneAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	SpawnEffect<AMageHurricane>(Caster, GetFeetTransform(Caster));
 }

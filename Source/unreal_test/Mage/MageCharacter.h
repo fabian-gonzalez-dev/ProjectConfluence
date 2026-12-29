@@ -12,7 +12,7 @@ class UInputMappingContext;
 class USpringArmComponent;
 struct FInputActionValue;
 
-/** The player's mage: WASD to move, mouse to aim, left click for the basic ability right click for the special and wheel to zoom.
+/** The player's mage: WASD to move, mouse to aim, left and right click, Q and E for the abilities, and wheel to zoom.
  *  Keys 1 to 4 change the class, as a testing aid until there is a real way to choose it */
 UCLASS()
 class AMageCharacter : public AMageCharacterBase
@@ -52,8 +52,7 @@ private:
 
 	void CreateInput();
 	void OnMove(const FInputActionValue& Value);
-	void OnBasic();
-	void OnSpecial();
+	void OnCast(EMageAbilitySlot Slot);
 	void OnZoom(const FInputActionValue& Value);
 	void OnSelectClass(EMageClass NewClass);
 
@@ -74,11 +73,9 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> MoveAction;
 
+	/** Indexed by EMageAbilitySlot */
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> BasicAction;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> SpecialAction;
+	TArray<TObjectPtr<UInputAction>> CastActions;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ZoomAction;

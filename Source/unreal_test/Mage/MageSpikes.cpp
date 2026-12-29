@@ -1,14 +1,14 @@
-#include "MageQuake.h"
+#include "MageSpikes.h"
 #include "Components/StaticMeshComponent.h"
 #include "MageCharacterBase.h"
 #include "MageEffects.h"
 #include "MageVisuals.h"
 
-AMageQuake::AMageQuake()
+AMageSpikes::AMageSpikes()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
-	InitialLifeSpan = 0.7f;
+	InitialLifeSpan = RootDuration;
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
@@ -28,7 +28,7 @@ AMageQuake::AMageQuake()
 	}
 }
 
-void AMageQuake::BeginPlay()
+void AMageSpikes::BeginPlay()
 {
 	Super::BeginPlay();
 
@@ -45,25 +45,26 @@ void AMageQuake::BeginPlay()
 		for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
 		{
 			MageCombat::ApplyDamage(Caster, Enemy, Damage);
+			MageCombat::ApplyRoot(Caster, Enemy, RootDuration);
 		}
 	}
 }
 
-void AMageQuake::Tick(float DeltaSeconds)
+void AMageSpikes::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateVisuals();
 }
 
-void AMageQuake::UpdateVisuals()
+void AMageSpikes::UpdateVisuals()
 {
-	const float Progress = FMath::Clamp(GetGameTimeSinceCreation() / InitialLifeSpan, 0.0f, 1.0f);
+	const float Time = GetGameTimeSinceCreation();
 
 	// Reaches full size early on, since the damage is immediate. The engine cylinder has a 50 unit radius
-	const float Spread = Radius * FMath::Clamp(Progress * 5.0f, 0.1f, 1.0f);
+	const float Spread = Radius * FMath::Clamp(Time / 0.15f, 0.1f, 1.0f);
 	Ground->SetRelativeScale3D(FVector(Spread / 50.0f, Spread / 50.0f, 0.03f));
 
-	const float Height = FMath::Sin(Progress * UE_PI) * 100.0f - 60.0f;
+	const float Height = FMath::Min3(Time / 0.15f, (RootDuration - Time) / 0.3f, 1.0f) * 100.0f - 60.0f;
 	for (int32 Index = 0; Index < Rocks.Num(); ++Index)
 	{
 		const FVector Direction = FRotator(0.0f, Index * 30.0f, 0.0f).Vector();

@@ -18,30 +18,43 @@ _Pendiente_
 
 Cuatro clases de magia básica: fuego, tierra, agua y viento. Cada mago comienza con una.
 
-| Clase | Papel | Básica | Especial |
+Cada clase tiene cuatro habilidades: una básica de golpe leve, una fuerte que empuja, una de daño en área y una definitiva de gran alcance.
+
+| Clase | Papel | Básica (clic izq.) | Fuerte (clic der.) | Área (Q) | Definitiva (E) |
+| --- | --- | --- | --- | --- | --- |
+| Fuego | Daño en área | Bola de fuego | Gran bola de fuego | Explosión | Lluvia de meteoros |
+| Tierra | Daño cuerpo a cuerpo | Roca | Peñasco | Picos | Terremoto |
+| Agua | Control y apoyo | Bola de agua | Ola | _Pendiente_ | Diluvio |
+| Viento | Velocidad | Cuchilla | Ráfaga | Tornado | Huracán |
+
+Los valores de cada tipo son iguales en todas las clases, salvo el daño de la Q:
+
+| Tipo | Daño | Enfriamiento | Alcance |
 | --- | --- | --- | --- |
-| Fuego | Daño en área | Bola de fuego | Explosión que deja el suelo ardiendo |
-| Tierra | Daño cuerpo a cuerpo | Lanzar roca | Terremoto que daña a los enemigos alrededor del mago |
-| Agua | Control y apoyo | Chorro que ralentiza | Ola que empuja |
-| Viento | Velocidad | Cuchilla rápida | Tornado que agrupa enemigos |
+| Básica | 20 | 0,4 s | Proyectil que golpea al primer enemigo |
+| Fuerte | 45 | 3 s | Empuja unos 4 m |
+| Área | Según la clase | 8 s | Radio de 3 o 4 m |
+| Definitiva | 100 en total, repartido en varios golpes | 40 s | Radio de 8 m |
 
-Más adelante se añadirán más especiales.
+Detalle de cada habilidad en el prototipo:
 
-_Pendiente: pasar a cuatro habilidades por clase: básica de golpe leve (clic izquierdo), avanzada de golpe fuerte que empuja (clic derecho), daño en área (Q) y definitiva de gran alcance (E). Falta confirmar las habilidades de cada clase._
+| Clase | Habilidad | Efecto |
+| --- | --- | --- |
+| Fuego | Gran bola de fuego | Estalla al chocar y golpea en un radio de 1,5 m |
+| Fuego | Explosión | 30 de daño donde apuntas, radio de 3 m; el suelo arde 4 s y quema 10 por segundo |
+| Fuego | Lluvia de meteoros | Donde apuntas, 5 golpes en 4 s |
+| Agua | Bola de agua | Deja al enemigo un 40 % más lento durante 1,5 s |
+| Agua | Ola | Avanza unos 9 m con 5 m de ancho; se detiene en las paredes |
+| Agua | Diluvio | Donde apuntas, 5 golpes en 5 s; ralentiza un 40 % |
+| Tierra | Peñasco | Rueda unos 10 m y atraviesa a varios enemigos |
+| Tierra | Picos | 40 de daño alrededor del mago, radio de 4 m; los enemigos no pueden andar durante 2 s |
+| Tierra | Terremoto | Alrededor del mago, 4 golpes en 2,4 s |
+| Viento | Cuchilla | Vuela más rápido: 26 m por segundo, frente a 16 las demás |
+| Viento | Ráfaga | Cono de 5 m que golpea a todos los que tiene delante |
+| Viento | Tornado | 30 de daño donde apuntas, radio de 4 m; dura 3 s, arrastra a los enemigos al centro y no les deja andar |
+| Viento | Huracán | Rodea al mago y se mueve con él, 5 golpes en 5 s; termina si el mago muere |
 
-Valores actuales en el prototipo (100 unidades = 1 metro):
-
-| Clase | Habilidad | Daño | Enfriamiento | Efecto |
-| --- | --- | --- | --- | --- |
-| Todas | Básica | 20 | 0,4 s | Proyectil que golpea al primer enemigo |
-| Fuego | Explosión | 30, más 10 por segundo al arder | 5 s | Radio de 3 m, hasta a 10 m del mago; el suelo arde 4 s |
-| Agua | Chorro (básica) | El de todas | El de todas | Enemigo un 40 % más lento durante 1,5 s |
-| Agua | Ola | 15 | 5 s | Avanza unos 9 m con 5 m de ancho y empuja; se detiene en las paredes |
-| Tierra | Terremoto | 40 | 5 s | Radio de 4 m alrededor del mago |
-| Viento | Cuchilla (básica) | El de todas | El de todas | Vuela más rápido: 26 m por segundo, frente a 16 las demás |
-| Viento | Tornado | 30 en total | 5 s | Radio de 4 m, hasta a 10 m del mago; dura 3 s y arrastra a los enemigos al centro, sin dejarles andar |
-
-Los hechizos no dañan a los compañeros.
+Las habilidades que se lanzan donde apuntas llegan hasta 10 m del mago. Los hechizos no dañan a los compañeros.
 
 **¿Puede combinarlas en una misma build?**
 
@@ -61,6 +74,8 @@ Cada clase combinada conserva algo reconocible de sus dos elementos de origen.
 | Clase | Básica | Especial |
 | --- | --- | --- |
 | Hielo | Lanza de hielo: rápida como el viento, ralentiza como el agua | Ventisca: agrupa enemigos y los congela |
+
+_Pendiente: pasar el hielo a cuatro habilidades, como las clases básicas._
 
 _Pendiente: habilidades de lava, vapor, rayo, madera y arena._
 
@@ -86,8 +101,10 @@ Controles:
 | --- | --- |
 | WASD | Moverse |
 | Ratón | Apuntar |
-| Clic izquierdo | Ataque básico |
-| Clic derecho | Especial |
+| Clic izquierdo | Básica |
+| Clic derecho | Fuerte |
+| Q | Área |
+| E | Definitiva |
 | Rueda | Zoom |
 | 1, 2, 3, 4 | Cambiar a fuego, agua, tierra o viento (provisional, solo para probar) |
 
@@ -174,7 +191,7 @@ _Pendiente_
 **¿Cuántas habilidades, enemigos y zonas quieres en el primer prototipo?**
 
 - Clases: fuego, tierra, agua y viento, y al final hielo para probar las combinaciones
-- Habilidades: 2 por clase (básica y especial), 10 en total
+- Habilidades: 4 por clase (básica, fuerte, área y definitiva), 20 en total
 - Zonas: una zona inicial
 - Enemigos: 4 monstruos pequeños distintos
 - Jefes: ninguno

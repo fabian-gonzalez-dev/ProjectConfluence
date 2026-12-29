@@ -7,11 +7,11 @@
 
 /** Water projectile: also slows the enemy it hits */
 UCLASS()
-class AMageWaterJet : public AMageProjectile
+class AMageWaterBall : public AMageProjectile
 {
 	GENERATED_BODY()
 public:
-	AMageWaterJet();
+	AMageWaterBall();
 protected:
 	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy) override;
 
@@ -22,22 +22,29 @@ protected:
 	float SlowDuration = 1.5f;
 };
 
-/** Water basic: a jet that slows */
+/** A water ball that slows */
 UCLASS()
-class UMageWaterJetAbility : public UMageBasicAbility
+class UMageWaterBallAbility : public UMageBasicAbility
 {
 	GENERATED_BODY()
 public:
-	UMageWaterJetAbility();
+	UMageWaterBallAbility();
 };
 
-/** Water special: a wave that advances from the caster and pushes enemies away */
+/** A wave that advances from the caster and pushes enemies away */
 UCLASS()
-class UMageWaveAbility : public UMageAbility
+class UMageWaveAbility : public UMageStrongAbility
 {
 	GENERATED_BODY()
-public:
-	UMageWaveAbility();
+protected:
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+};
+
+/** Rain on the aimed area */
+UCLASS()
+class UMageDelugeAbility : public UMageUltimateAbility
+{
+	GENERATED_BODY()
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

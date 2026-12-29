@@ -1,10 +1,10 @@
 #include "MageEarthAbilities.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/World.h"
 #include "MageCharacterBase.h"
-#include "MageQuake.h"
-#include "MageTags.h"
+#include "MageSpikes.h"
+#include "MageStorm.h"
+#include "MageStrongAttacks.h"
 #include "MageVisuals.h"
 
 AMageRock::AMageRock()
@@ -21,19 +21,22 @@ UMageRockAbility::UMageRockAbility()
 	ProjectileClass = AMageRock::StaticClass();
 }
 
-UMageQuakeAbility::UMageQuakeAbility()
+void UMageBoulderAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	Cooldown = 5.0f;
-	Damage = 40.0f;
-	CooldownTags.AddTag(MageTags::Cooldown_Special);
+	SpawnEffect<AMageBoulder>(Caster, GetLaunchTransform(Caster, AimPoint));
 }
 
-void UMageQuakeAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+UMageSpikesAbility::UMageSpikesAbility()
 {
-	const FVector Feet = Caster->GetActorLocation() - FVector(0.0f, 0.0f, Caster->GetSimpleCollisionHalfHeight());
-	const FTransform Transform(Feet);
-	AMageQuake* Quake = GetWorld()->SpawnActorDeferred<AMageQuake>(AMageQuake::StaticClass(), Transform,
-		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	Quake->Damage = Damage;
-	Quake->FinishSpawning(Transform);
+	Damage = 40.0f;
+}
+
+void UMageSpikesAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	SpawnEffect<AMageSpikes>(Caster, GetFeetTransform(Caster));
+}
+
+void UMageEarthquakeAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	SpawnEffect<AMageEarthquake>(Caster, GetFeetTransform(Caster));
 }

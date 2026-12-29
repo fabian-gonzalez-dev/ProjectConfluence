@@ -129,6 +129,11 @@ void MageCombat::ApplyRoot(AMageCharacterBase* Source, AMageCharacterBase* Targe
 	ApplyEffect(Source, Target, UMageRootEffect::StaticClass(), MageTags::Data_SpeedMultiplier, 0.0f, Duration);
 }
 
+void MageCombat::Knockback(AMageCharacterBase* Target, const FVector& Direction)
+{
+	Push(Target, Direction.GetSafeNormal2D() * 900.0f + FVector(0.0f, 0.0f, 220.0f));
+}
+
 void MageCombat::Push(AMageCharacterBase* Target, const FVector& Velocity)
 {
 	if (CanBeHarmed(Target))

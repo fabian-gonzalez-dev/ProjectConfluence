@@ -68,6 +68,9 @@ namespace MageCombat
 
 	void ApplyRoot(AMageCharacterBase* Source, AMageCharacterBase* Target, float Duration);
 
+	/** Throws the target about 4 meters in a horizontal direction. The same for every strong attack */
+	void Knockback(AMageCharacterBase* Target, const FVector& Direction);
+
 	/** Throws the target with the given velocity */
 	void Push(AMageCharacterBase* Target, const FVector& Velocity);
 

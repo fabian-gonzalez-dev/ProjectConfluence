@@ -30,6 +30,12 @@ protected:
 	/** Server only */
 	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy);
 
+	/** Server only */
+	virtual void HitWall() {}
+
+	/** Goes on after hitting an enemy */
+	bool bPiercing = false;
+
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	FLinearColor Color = FLinearColor(1.0f, 0.2f, 0.0f);
 

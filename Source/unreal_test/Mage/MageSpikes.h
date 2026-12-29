@@ -2,19 +2,19 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "MageQuake.generated.h"
+#include "MageSpikes.generated.h"
 
 class UStaticMeshComponent;
 
-/** Damages once every enemy around it when it appears. The rest of its life is only visual */
+/** Spikes that come out of the ground: damage once every enemy around and leave them unable to walk */
 UCLASS()
-class AMageQuake : public AActor
+class AMageSpikes : public AActor
 {
 	GENERATED_BODY()
 
 public:
 
-	AMageQuake();
+	AMageSpikes();
 
 	float Damage = 0.0f;
 
@@ -26,11 +26,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 400.0f;
 
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float RootDuration = 2.0f;
+
 	/** Cracked ground that spreads up to the radius */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Ground;
 
-	/** Rocks that rise at the edge and sink again */
+	/** Stay up as long as the enemies are held */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TArray<TObjectPtr<UStaticMeshComponent>> Rocks;
 

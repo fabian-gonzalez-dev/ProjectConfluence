@@ -27,14 +27,15 @@
 #include "MageGoblin.h"
 #include "MagePlayerController.h"
 #include "MageProjectile.h"
-#include "MageQuake.h"
+#include "MageSpikes.h"
+#include "MageStorm.h"
+#include "MageStrongAttacks.h"
 #include "MageSlime.h"
 #include "MageTags.h"
 #include "MageTornado.h"
 #include "MageWaterAbilities.h"
 #include "MageWave.h"
 #include "MageWindAbilities.h"
-#include "UObject/UObjectIterator.h"
 
 namespace
 {
@@ -145,23 +146,36 @@ bool FMageEffectsTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageBasicsTest, "Mage.Basics", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageBasicsTest::RunTest(const FString& Parameters)
 {
-	// Design rule: the basic of every class has the same damage and rate, without exceptions
-	int32 Checked = 0;
-	for (TObjectIterator<UClass> It; It; ++It)
+	// Design rule: the abilities of a slot share their values among all classes, without exceptions
+	struct FRule { UClass* Base; TArray<FString> Shared; };
+	const FRule Rules[] = {
+		{ UMageBasicAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
+		{ UMageStrongAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
+		{ UMageAreaAbility::StaticClass(), { TEXT("Cooldown") } },
+		{ UMageUltimateAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
+	};
+
+	for (int32 Class = 0; Class < 4; ++Class)
 	{
-		if (It->IsChildOf<UMageBasicAbility>() && !It->HasAnyClassFlags(CLASS_Abstract))
+		const FMageClassInfo Info = MageClasses::GetInfo(static_cast<EMageClass>(Class));
+		for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(Rules); ++Slot)
 		{
-			++Checked;
-			for (const TCHAR* Name : {TEXT("Damage"), TEXT("Cooldown")})
+			const TSubclassOf<UMageAbility> Ability = Info.Slots[Slot].Ability;
+			if (!Ability)
 			{
-				const FFloatProperty* Property = FindFProperty<FFloatProperty>(UMageBasicAbility::StaticClass(), Name);
-				TestEqual(FString::Printf(TEXT("%s of %s"), Name, *It->GetName()),
-					Property->GetPropertyValue_InContainer(It->GetDefaultObject()),
-					Property->GetPropertyValue_InContainer(GetDefault<UMageBasicAbility>()));
+				continue;
+			}
+
+			TestTrue(FString::Printf(TEXT("%s belongs in its slot"), *Ability->GetName()), Ability->IsChildOf(Rules[Slot].Base));
+			for (const FString& Name : Rules[Slot].Shared)
+			{
+				const FFloatProperty* Property = FindFProperty<FFloatProperty>(UMageAbility::StaticClass(), *Name);
+				TestEqual(FString::Printf(TEXT("%s of %s"), *Name, *Ability->GetName()),
+					Property->GetPropertyValue_InContainer(Ability->GetDefaultObject()),
+					Property->GetPropertyValue_InContainer(Rules[Slot].Base->GetDefaultObject()));
 			}
 		}
 	}
-	TestTrue(TEXT("At least one basic ability"), Checked > 0);
 	return true;
 }
 
@@ -188,7 +202,7 @@ bool FMageFireTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Projectile gone"), Test.Count<AMageProjectile>(), 0);
 
 	// 30 from the explosion, then the burning ground finishes it off
-	TestTrue(TEXT("Explosion cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	TestTrue(TEXT("Explosion cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
 	TestEqual(TEXT("Explosion damage"), Slime->GetAttributes()->GetHealth(), 10.0f);
 	Test.Advance(1.3f);
 	TestFalse(TEXT("Slime burned to death"), Slime->IsAlive());
@@ -225,11 +239,11 @@ bool FMageWaterTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Jet damage"), Slime->GetAttributes()->GetHealth(), 40.0f);
 	TestEqual(TEXT("Jet slows"), Slime->GetCharacterMovement()->MaxWalkSpeed, 132.0f);
 
-	TestTrue(TEXT("Wave cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	TestTrue(TEXT("Wave cast"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
 	Test.Advance(1.0f);
-	TestEqual(TEXT("Wave hits once"), Slime->GetAttributes()->GetHealth(), 25.0f);
-	TestEqual(TEXT("Wave is wide"), Side->GetAttributes()->GetHealth(), 45.0f);
-	TestTrue(TEXT("Pushed away"), Slime->GetActorLocation().X > 700.0f && Side->GetActorLocation().X > 700.0f);
+	TestFalse(TEXT("Ball and wave kill"), Slime->IsAlive());
+	TestEqual(TEXT("Wave is wide and hits once"), Side->GetAttributes()->GetHealth(), 15.0f);
+	TestTrue(TEXT("Pushed away"), Side->GetActorLocation().X > 700.0f);
 	TestEqual(TEXT("Out of its width"), Outside->GetAttributes()->GetHealth(), 60.0f);
 	TestEqual(TEXT("Behind the caster"), Behind->GetAttributes()->GetHealth(), 60.0f);
 	TestEqual(TEXT("Ally not pushed"), Ally->GetActorLocation().X, 200.0);
@@ -260,14 +274,17 @@ bool FMageEarthTest::RunTest(const FString& Parameters)
 	Test.Advance(0.5f);
 	TestEqual(TEXT("Rock damage"), Front->GetAttributes()->GetHealth(), 40.0f);
 
-	TestTrue(TEXT("Quake cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	TestTrue(TEXT("Spikes cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
 	Test.Advance(1.0f);
-	TestFalse(TEXT("Rock and quake kill"), Front->IsAlive());
+	TestEqual(TEXT("Held by the spikes"), Behind->GetCharacterMovement()->MaxWalkSpeed, 0.0f);
+	Test.Advance(1.3f);
+	TestEqual(TEXT("Released"), Behind->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
+	TestFalse(TEXT("Rock and spikes kill"), Front->IsAlive());
 	TestEqual(TEXT("Hits once, also behind"), Behind->GetAttributes()->GetHealth(), 20.0f);
 	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
 	TestEqual(TEXT("Ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
 	TestEqual(TEXT("Mage unharmed"), Mage->GetAttributes()->GetHealth(), 100.0f);
-	TestEqual(TEXT("Quake gone"), Test.Count<AMageQuake>(), 0);
+	TestEqual(TEXT("Spikes gone"), Test.Count<AMageSpikes>(), 0);
 	return true;
 }
 
@@ -300,7 +317,7 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Fast blade"), Target->GetAttributes()->GetHealth(), 40.0f);
 
 	// Without a cursor it is cast 600 units ahead
-	TestTrue(TEXT("Tornado cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	TestTrue(TEXT("Tornado cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
 	Test.Advance(0.1f);
 	TestEqual(TEXT("Cannot walk inside"), Side->GetCharacterMovement()->MaxWalkSpeed, 0.0f);
 	Test.Advance(2.7f);
@@ -318,6 +335,115 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Total damage"), Side->GetAttributes()->GetHealth(), 30.0f);
 	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
 	TestEqual(TEXT("Ally not dragged"), Ally->GetActorLocation().Y, -250.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageStrongTest, "Mage.Strong", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageStrongTest::RunTest(const FString& Parameters)
+{
+	for (int32 Class = 0; Class < 4; ++Class)
+	{
+		FTestWorld Test;
+		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+		AMageBeetle* Near = Test.Spawn<AMageBeetle>(FVector(250.0f, 0.0f, 0.0f));
+		AMageBeetle* Second = Test.Spawn<AMageBeetle>(FVector(500.0f, 0.0f, 0.0f));
+		AMageBeetle* Behind = Test.Spawn<AMageBeetle>(FVector(-250.0f, 0.0f, 0.0f));
+		for (AMageBeetle* Each : {Near, Second, Behind})
+		{
+			Each->SetActorTickEnabled(false);
+		}
+
+		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+		Player->SetAsLocalPlayerController();
+		Player->MageClass = static_cast<EMageClass>(Class);
+		Player->Possess(Mage);
+
+		const FString Name = MageClasses::GetInfo(Player->MageClass).Name;
+		TestTrue(Name + TEXT(": cast"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
+		Test.Advance(1.2f);
+		TestEqual(Name + TEXT(": damages once"), Near->GetAttributes()->GetHealth(), 105.0f);
+		// The one in front is stopped by the second, so the push is measured on the last one hit
+		if (Player->MageClass == EMageClass::Fire)
+		{
+			TestTrue(Name + TEXT(": pushes away"), Near->GetActorLocation().X > 350.0);
+		}
+		else
+		{
+			TestTrue(Name + TEXT(": pushes away"), Second->GetActorLocation().X > 800.0);
+		}
+		// The fireball explodes on the first one, the others reach further
+		TestEqual(Name + TEXT(": second enemy"), Second->GetAttributes()->GetHealth(), Player->MageClass == EMageClass::Fire ? 150.0f : 105.0f);
+		TestEqual(Name + TEXT(": not behind"), Behind->GetAttributes()->GetHealth(), 150.0f);
+	}
+
+	// On a real floor, where friction stops it
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageBeetle* Beetle = Test.SpawnWalking<AMageBeetle>(0.0f, 0.0f);
+	Test.Advance(0.2f);
+	const double Start = Beetle->GetActorLocation().X;
+	MageCombat::Knockback(Beetle, FVector::ForwardVector);
+	Test.Advance(2.0f);
+	const double Pushed = Beetle->GetActorLocation().X - Start;
+	AddInfo(FString::Printf(TEXT("Knockback distance: %.0f"), Pushed));
+	TestTrue(FString::Printf(TEXT("About 4 meters (%.0f)"), Pushed), Pushed > 350.0 && Pushed < 500.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageUltimateTest, "Mage.Ultimate", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageUltimateTest::RunTest(const FString& Parameters)
+{
+	for (int32 Class = 0; Class < 4; ++Class)
+	{
+		FTestWorld Test;
+		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+		AMageCharacter* Ally = Test.Spawn<AMageCharacter>(FVector(300.0f, -300.0f, 0.0f));
+		// Inside both around the caster and around the point aimed at, 600 ahead
+		AMageBeetle* Inside = Test.Spawn<AMageBeetle>(FVector(500.0f, 400.0f, 0.0f));
+		AMageBeetle* Outside = Test.Spawn<AMageBeetle>(FVector(500.0f, 1100.0f, 0.0f));
+		Inside->SetActorTickEnabled(false);
+		Outside->SetActorTickEnabled(false);
+
+		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+		Player->SetAsLocalPlayerController();
+		Player->MageClass = static_cast<EMageClass>(Class);
+		Player->Possess(Mage);
+
+		const FString Name = MageClasses::GetInfo(Player->MageClass).Name;
+		TestTrue(Name + TEXT(": cast"), Mage->ActivateSlot(EMageAbilitySlot::Ultimate));
+		Test.Advance(2.2f);
+		if (Player->MageClass == EMageClass::Water)
+		{
+			TestEqual(TEXT("The deluge slows"), Inside->GetCharacterMovement()->MaxWalkSpeed, 78.0f);
+		}
+		Test.Advance(3.4f);
+		TestEqual(Name + TEXT(": total damage"), Inside->GetAttributes()->GetHealth(), 50.0f);
+		TestEqual(Name + TEXT(": out of reach"), Outside->GetAttributes()->GetHealth(), 150.0f);
+		TestEqual(Name + TEXT(": ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
+		TestEqual(Name + TEXT(": gone"), Test.Count<AMageStorm>(), 0);
+		TestFalse(Name + TEXT(": long cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Ultimate));
+	}
+
+	{
+		FTestWorld Test;
+		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+		AMageBeetle* Beetle = Test.Spawn<AMageBeetle>(FVector(2000.0f, 0.0f, 0.0f));
+		Beetle->SetActorTickEnabled(false);
+		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+		Player->SetAsLocalPlayerController();
+		Player->MageClass = EMageClass::Wind;
+		Player->Possess(Mage);
+
+		Mage->ActivateSlot(EMageAbilitySlot::Ultimate);
+		Test.Advance(1.5f);
+		TestEqual(TEXT("Hurricane does not reach yet"), Beetle->GetAttributes()->GetHealth(), 150.0f);
+		Mage->SetActorLocation(FVector(1500.0f, 0.0f, 0.0f));
+		Test.Advance(1.0f);
+		TestEqual(TEXT("Hurricane follows the mage"), Beetle->GetAttributes()->GetHealth(), 130.0f);
+		Mage->Die();
+		Test.Advance(0.1f);
+		TestEqual(TEXT("Hurricane ends with the mage"), Test.Count<AMageStorm>(), 0);
+	}
 	return true;
 }
 
@@ -489,7 +615,11 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Left click casts the fireball"), Test.Count<AMageProjectile>(), 1);
 	Hold(EKeys::RightMouseButton);
-	TestEqual(TEXT("Right click casts the explosion"), Test.Count<AMageFireZone>(), 1);
+	TestEqual(TEXT("Right click casts the big fireball"), Test.Count<AMageBigFireball>(), 1);
+	Hold(EKeys::Q);
+	TestEqual(TEXT("Q casts the explosion"), Test.Count<AMageFireZone>(), 1);
+	Hold(EKeys::E);
+	TestEqual(TEXT("E casts the meteors"), Test.Count<AMageMeteorShower>(), 1);
 
 	// Held for 1 second with a cooldown of 0.4: casts at 0, 0.4 and 0.8
 	Test.Advance(2.5f);
@@ -517,12 +647,12 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Key 2 changes to water"), Mage->GetMageClass() == EMageClass::Water);
 	TestTrue(TEXT("The controller remembers the class"), Player->MageClass == EMageClass::Water);
 	Hold(EKeys::LeftMouseButton);
-	TestEqual(TEXT("Water basic"), Test.Count<AMageWaterJet>(), 1);
+	TestEqual(TEXT("Water basic"), Test.Count<AMageWaterBall>(), 1);
 	Hold(EKeys::RightMouseButton);
 	TestEqual(TEXT("Water special"), Test.Count<AMageWave>(), 1);
 	Hold(EKeys::One);
 	TestTrue(TEXT("Key 1 changes back to fire"), Mage->GetMageClass() == EMageClass::Fire);
-	TestFalse(TEXT("Changing class does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	TestFalse(TEXT("Changing class does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
 
 	Test.Advance(5.0f);
 	Hold(EKeys::Three);
@@ -530,7 +660,7 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Earth basic"), Test.Count<AMageRock>(), 1);
 	Hold(EKeys::RightMouseButton);
-	TestEqual(TEXT("Earth special"), Test.Count<AMageQuake>(), 1);
+	TestEqual(TEXT("Earth special"), Test.Count<AMageBoulder>(), 1);
 
 	Test.Advance(5.0f);
 	Hold(EKeys::Four);
@@ -538,7 +668,7 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Wind basic"), Test.Count<AMageWindBlade>(), 1);
 	Hold(EKeys::RightMouseButton);
-	TestEqual(TEXT("Wind special"), Test.Count<AMageTornado>(), 1);
+	TestEqual(TEXT("Wind special"), Test.Count<AMageGust>(), 1);
 
 	TestEqual(TEXT("One step up zooms in"), Scroll(1.0f, 1), 980);
 	TestEqual(TEXT("One step down zooms out"), Scroll(-1.0f, 1), 1100);

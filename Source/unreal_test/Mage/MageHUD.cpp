@@ -53,9 +53,13 @@ void AMageHUD::DrawHUD()
 		DrawText(FString::Printf(TEXT("%.0f / %.0f"), Attributes->GetHealth(), Attributes->GetMaxHealth()), FLinearColor::White, 150.0f, Bottom + 3.0f);
 	}
 	const FMageClassInfo Class = MageClasses::GetInfo(Player->GetMageClass());
-	DrawSlot(Player, EMageAbilitySlot::Basic, TEXT("Clic izq."), Class.Color, 370.0f, Bottom);
-	DrawSlot(Player, EMageAbilitySlot::Special, TEXT("Clic der."), Class.Color, 480.0f, Bottom);
-	DrawText(FString::Printf(TEXT("%s   (1 Fuego, 2 Agua, 3 Tierra, 4 Viento)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 28.0f);
+	const TCHAR* Keys[] = { TEXT("Izq."), TEXT("Der."), TEXT("Q"), TEXT("E") };
+	for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(Keys); ++Slot)
+	{
+		DrawSlot(Player, static_cast<EMageAbilitySlot>(Slot), FString::Printf(TEXT("%s %s"), Keys[Slot], *Class.Slots[Slot].Name),
+			Class.Slots[Slot].Ability ? Class.Color : FLinearColor(0.1f, 0.1f, 0.1f), 40.0f + Slot * 170.0f, Bottom - 36.0f);
+	}
+	DrawText(FString::Printf(TEXT("%s   (1 Fuego, 2 Agua, 3 Tierra, 4 Viento)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 62.0f);
 }
 
 void AMageHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color)
@@ -70,6 +74,6 @@ void AMageHUD::DrawSlot(const AMageCharacter* Player, EMageAbilitySlot Slot, con
 	const float Remaining = Player->GetSlotCooldown(Slot, Duration);
 	const float Ready = Duration > 0.0f ? 1.0f - Remaining / Duration : 1.0f;
 
-	DrawBar(X, Y, 100.0f, 24.0f, Ready, Ready >= 1.0f ? Color : Color * 0.3f);
-	DrawText(Label, FLinearColor::White, X + 20.0f, Y + 3.0f);
+	DrawBar(X, Y, 160.0f, 24.0f, Ready, Ready >= 1.0f ? Color : Color * 0.3f);
+	DrawText(Remaining >= 1.0f ? FString::Printf(TEXT("%s  %.0f"), *Label, Remaining) : Label, FLinearColor::White, X + 8.0f, Y + 3.0f);
 }

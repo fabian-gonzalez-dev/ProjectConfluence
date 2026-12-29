@@ -78,7 +78,7 @@ void AMageTornado::HitEnemies()
 	AMageCharacterBase* Caster = GetInstigator<AMageCharacterBase>();
 	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
 	{
-		MageCombat::ApplyDamage(Caster, Enemy, TotalDamage / DamageCount);
+		MageCombat::ApplyDamage(Caster, Enemy, Damage / DamageCount);
 		// If they kept walking, those that touch each other would block the pull and escape together
 		MageCombat::ApplyRoot(Caster, Enemy, DamageInterval + 0.1f);
 	}

@@ -14,7 +14,7 @@ public:
 	AMageWindBlade();
 };
 
-/** Wind basic: throws a blade */
+/** Throws a blade */
 UCLASS()
 class UMageWindBladeAbility : public UMageBasicAbility
 {
@@ -23,13 +23,31 @@ public:
 	UMageWindBladeAbility();
 };
 
-/** Wind special: a tornado at the aimed point that gathers enemies */
+/** A short cone that pushes everyone in front */
 UCLASS()
-class UMageTornadoAbility : public UMageAbility
+class UMageGustAbility : public UMageStrongAbility
+{
+	GENERATED_BODY()
+protected:
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+};
+
+/** A tornado at the aimed point that gathers enemies */
+UCLASS()
+class UMageTornadoAbility : public UMageAreaAbility
 {
 	GENERATED_BODY()
 public:
 	UMageTornadoAbility();
+protected:
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+};
+
+/** A hurricane that moves with the caster */
+UCLASS()
+class UMageHurricaneAbility : public UMageUltimateAbility
+{
+	GENERATED_BODY()
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

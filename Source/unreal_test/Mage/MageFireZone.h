@@ -16,7 +16,8 @@ public:
 
 	AMageFireZone();
 
-	float ExplosionDamage = 0.0f;
+	/** Of the explosion */
+	float Damage = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 300.0f;

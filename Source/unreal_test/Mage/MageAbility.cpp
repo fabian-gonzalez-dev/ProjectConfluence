@@ -21,11 +21,34 @@ UMageBasicAbility::UMageBasicAbility()
 
 void UMageBasicAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	const FTransform Transform = GetLaunchTransform(Caster, AimPoint);
-	AMageProjectile* Projectile = GetWorld()->SpawnActorDeferred<AMageProjectile>(ProjectileClass, Transform,
-		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	Projectile->Damage = Damage;
-	Projectile->FinishSpawning(Transform);
+	SpawnEffect<AMageProjectile>(Caster, GetLaunchTransform(Caster, AimPoint), ProjectileClass);
+}
+
+UMageStrongAbility::UMageStrongAbility()
+{
+	Cooldown = 3.0f;
+	Damage = 45.0f;
+	CooldownTags.AddTag(MageTags::Cooldown_Strong);
+}
+
+UMageAreaAbility::UMageAreaAbility()
+{
+	Cooldown = 8.0f;
+	MaxRange = 1000.0f;
+	CooldownTags.AddTag(MageTags::Cooldown_Area);
+}
+
+UMageUltimateAbility::UMageUltimateAbility()
+{
+	Cooldown = 40.0f;
+	Damage = 100.0f;
+	MaxRange = 1000.0f;
+	CooldownTags.AddTag(MageTags::Cooldown_Ultimate);
+}
+
+FTransform UMageAbility::GetFeetTransform(const AMageCharacterBase* Caster)
+{
+	return FTransform(Caster->GetActorLocation() - FVector(0.0f, 0.0f, Caster->GetSimpleCollisionHalfHeight()));
 }
 
 FTransform UMageAbility::GetLaunchTransform(const AMageCharacterBase* Caster, const FVector& AimPoint)

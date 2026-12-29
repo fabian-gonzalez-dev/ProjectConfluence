@@ -36,13 +36,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float HalfDepth = 60.0f;
 
-	/** Speed given to the pushed enemies, along the wave and upwards */
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float PushSpeed = 900.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float PushLift = 220.0f;
-
 	/** Only touches walls: enemies are found by the width of the wave */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<USphereComponent> Collision;

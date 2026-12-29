@@ -14,7 +14,7 @@ public:
 	AMageRock();
 };
 
-/** Earth basic: throws a rock */
+/** Throws a rock */
 UCLASS()
 class UMageRockAbility : public UMageBasicAbility
 {
@@ -23,13 +23,31 @@ public:
 	UMageRockAbility();
 };
 
-/** Earth special: an earthquake around the caster */
+/** A boulder that rolls through enemies */
 UCLASS()
-class UMageQuakeAbility : public UMageAbility
+class UMageBoulderAbility : public UMageStrongAbility
+{
+	GENERATED_BODY()
+protected:
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+};
+
+/** Spikes around the caster that hold enemies */
+UCLASS()
+class UMageSpikesAbility : public UMageAreaAbility
 {
 	GENERATED_BODY()
 public:
-	UMageQuakeAbility();
+	UMageSpikesAbility();
+protected:
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+};
+
+/** An earthquake around the caster */
+UCLASS()
+class UMageEarthquakeAbility : public UMageUltimateAbility
+{
+	GENERATED_BODY()
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };

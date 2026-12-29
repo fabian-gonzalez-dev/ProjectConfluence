@@ -17,7 +17,7 @@ public:
 	AMageTornado();
 
 	/** Taken by an enemy that stays inside from beginning to end */
-	float TotalDamage = 0.0f;
+	float Damage = 0.0f;
 
 protected:
 

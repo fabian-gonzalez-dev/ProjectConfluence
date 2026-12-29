@@ -1,37 +1,31 @@
 #include "MageWaterAbilities.h"
 #include "MageCharacterBase.h"
 #include "MageEffects.h"
-#include "MageTags.h"
+#include "MageStorm.h"
 #include "MageWave.h"
 
-AMageWaterJet::AMageWaterJet()
+AMageWaterBall::AMageWaterBall()
 {
 	Color = FLinearColor(0.02f, 0.25f, 1.0f);
 }
 
-void AMageWaterJet::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy)
+void AMageWaterBall::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy)
 {
 	Super::HitEnemy(Caster, Enemy);
 	MageCombat::ApplySlow(Caster, Enemy, SlowMultiplier, SlowDuration);
 }
 
-UMageWaterJetAbility::UMageWaterJetAbility()
+UMageWaterBallAbility::UMageWaterBallAbility()
 {
-	ProjectileClass = AMageWaterJet::StaticClass();
-}
-
-UMageWaveAbility::UMageWaveAbility()
-{
-	Cooldown = 5.0f;
-	Damage = 15.0f;
-	CooldownTags.AddTag(MageTags::Cooldown_Special);
+	ProjectileClass = AMageWaterBall::StaticClass();
 }
 
 void UMageWaveAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	const FTransform Transform = GetLaunchTransform(Caster, AimPoint);
-	AMageWave* Wave = GetWorld()->SpawnActorDeferred<AMageWave>(AMageWave::StaticClass(), Transform,
-		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	Wave->Damage = Damage;
-	Wave->FinishSpawning(Transform);
+	SpawnEffect<AMageWave>(Caster, GetLaunchTransform(Caster, AimPoint));
+}
+
+void UMageDelugeAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	SpawnEffect<AMageDeluge>(Caster, FTransform(FindFloor(AimPoint)));
 }

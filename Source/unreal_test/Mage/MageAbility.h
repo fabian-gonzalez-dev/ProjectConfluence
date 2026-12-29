@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "Engine/World.h"
 #include "MageAbility.generated.h"
 
 class AMageCharacterBase;
@@ -11,8 +12,16 @@ class AMageProjectile;
 UENUM()
 enum class EMageAbilitySlot : uint8
 {
+	/** Left click: light hit */
 	Basic,
-	Special
+	/** Right click: heavy hit with knockback */
+	Strong,
+	/** Q: area damage */
+	Area,
+	/** E: large area */
+	Ultimate,
+
+	Count UMETA(Hidden)
 };
 
 /**
@@ -45,6 +54,17 @@ protected:
 
 	/** Where something thrown towards the aimed point starts, facing it horizontally */
 	static FTransform GetLaunchTransform(const AMageCharacterBase* Caster, const FVector& AimPoint);
+
+	static FTransform GetFeetTransform(const AMageCharacterBase* Caster);
+
+	/** Spawns what the ability creates, with its damage */
+	template<typename T>
+	void SpawnEffect(AMageCharacterBase* Caster, const FTransform& Transform, TSubclassOf<T> Class = T::StaticClass())
+	{
+		T* Effect = GetWorld()->SpawnActorDeferred<T>(Class, Transform, Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		Effect->Damage = Damage;
+		Effect->FinishSpawning(Transform);
+	}
 
 	/** Floor below a point, or the point itself if there is none */
 	FVector FindFloor(const FVector& Point) const;
@@ -86,4 +106,31 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	TSubclassOf<AMageProjectile> ProjectileClass;
+};
+
+/** Base for the right click of every class. Same damage, rate and knockback for all */
+UCLASS(Abstract)
+class UMageStrongAbility : public UMageAbility
+{
+	GENERATED_BODY()
+public:
+	UMageStrongAbility();
+};
+
+/** Base for the Q of every class. Same rate for all, each with its own damage */
+UCLASS(Abstract)
+class UMageAreaAbility : public UMageAbility
+{
+	GENERATED_BODY()
+public:
+	UMageAreaAbility();
+};
+
+/** Base for the E of every class. Same damage and rate for all */
+UCLASS(Abstract)
+class UMageUltimateAbility : public UMageAbility
+{
+	GENERATED_BODY()
+public:
+	UMageUltimateAbility();
 };
