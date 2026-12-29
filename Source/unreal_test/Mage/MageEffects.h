@@ -62,5 +62,8 @@ namespace MageCombat
 	/** Throws the target with the given velocity */
 	void Push(AMageCharacterBase* Target, const FVector& Velocity);
 
+	/** Living enemies of the caster within a horizontal radius. Empty if the caster is gone */
+	TArray<AMageCharacterBase*> FindEnemies(const AMageCharacterBase* Caster, const FVector& Center, float Radius);
+
 	void ApplyInvulnerability(AMageCharacterBase* Target, float Duration);
 }

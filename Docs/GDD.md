@@ -21,11 +21,23 @@ Cuatro clases de magia básica: fuego, tierra, agua y viento. Cada mago comienza
 | Clase | Papel | Básica | Especial |
 | --- | --- | --- | --- |
 | Fuego | Daño en área | Bola de fuego | Explosión que deja el suelo ardiendo |
-| Tierra | Resistencia | Lanzar roca | Muro que bloquea enemigos |
+| Tierra | Daño cuerpo a cuerpo | Lanzar roca | Terremoto que daña a los enemigos alrededor del mago |
 | Agua | Control y apoyo | Chorro que ralentiza | Ola que empuja |
 | Viento | Velocidad | Cuchilla rápida | Tornado que agrupa enemigos |
 
 Más adelante se añadirán más especiales.
+
+Valores actuales en el prototipo (100 unidades = 1 metro):
+
+| Clase | Habilidad | Daño | Enfriamiento | Efecto |
+| --- | --- | --- | --- | --- |
+| Todas | Básica | 20 | 0,4 s | Proyectil que golpea al primer enemigo |
+| Fuego | Explosión | 30, más 10 por segundo al arder | 5 s | Radio de 3 m, hasta a 10 m del mago; el suelo arde 4 s |
+| Agua | Chorro (básica) | El de todas | El de todas | Enemigo un 40 % más lento durante 1,5 s |
+| Agua | Ola | 15 | 5 s | Avanza unos 9 m con 5 m de ancho y empuja; se detiene en las paredes |
+| Tierra | Terremoto | 40 | 5 s | Radio de 4 m alrededor del mago |
+
+Los hechizos no dañan a los compañeros.
 
 **¿Puede combinarlas en una misma build?**
 
@@ -59,9 +71,23 @@ Ninguna por ahora.
 Muy simple: apuntar y disparar las habilidades de tu clase de magia.
 
 - El ataque básico hace el mismo daño y tiene la misma velocidad de ataque en todas las clases, sin excepciones.
+- Todas las clases tienen la misma vida: 100.
 - Al mantener el clic izquierdo, el ataque básico se repite solo.
 - La rueda del ratón acerca y aleja la cámara.
-- Al reaparecer, el mago es invulnerable durante 2 segundos.
+- El mago reaparece 3 segundos después de morir y es invulnerable durante 2 segundos.
+
+Controles:
+
+| Control | Acción |
+| --- | --- |
+| WASD | Moverse |
+| Ratón | Apuntar |
+| Clic izquierdo | Ataque básico |
+| Clic derecho | Especial |
+| Rueda | Zoom |
+| 1, 2, 3 | Cambiar a fuego, agua o tierra (provisional, solo para probar) |
+
+Cambiar de clase no reinicia los enfriamientos, y la clase se conserva al morir.
 
 ## Progresión
 
@@ -110,7 +136,9 @@ Cuatro enemigos distintos, todos monstruos pequeños.
 | Slime | Lento, va directo hacia ti | Aprender a apuntar |
 | Murciélago | Rápido y frágil, ataca en grupo | Daño en área |
 | Duende lanzador | Guarda distancia y dispara | Moverse y priorizar objetivos |
-| Escarabajo acorazado | Resistente, embiste en línea recta | Posicionarse y usar el muro |
+| Escarabajo acorazado | Resistente, embiste en línea recta | Posicionarse y esquivar |
+
+Valores actuales del slime, el único hecho por ahora: 60 de vida, 10 de daño por segundo al contacto y velocidad de 220 (el mago va a 500). El mapa de prueba mantiene hasta 4 slimes cerca de los jugadores.
 
 **¿Habrá jefes en la primera versión?**
 

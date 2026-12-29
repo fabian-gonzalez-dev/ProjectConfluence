@@ -55,7 +55,7 @@ void AMageHUD::DrawHUD()
 	const FMageClassInfo Class = MageClasses::GetInfo(Player->GetMageClass());
 	DrawSlot(Player, EMageAbilitySlot::Basic, TEXT("Clic izq."), Class.Color, 370.0f, Bottom);
 	DrawSlot(Player, EMageAbilitySlot::Special, TEXT("Clic der."), Class.Color, 480.0f, Bottom);
-	DrawText(FString::Printf(TEXT("%s   (1 Fuego, 2 Agua)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 28.0f);
+	DrawText(FString::Printf(TEXT("%s   (1 Fuego, 2 Agua, 3 Tierra)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 28.0f);
 }
 
 void AMageHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color)

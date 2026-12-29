@@ -38,7 +38,6 @@ protected:
 private:
 
 	void BurnEnemies();
-	TArray<class AMageCharacterBase*> FindEnemies() const;
 
 	FTimerHandle BurnTimer;
 };

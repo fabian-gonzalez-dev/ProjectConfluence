@@ -1,5 +1,6 @@
 #include "MageEffects.h"
 #include "AbilitySystemComponent.h"
+#include "EngineUtils.h"
 #include "MageAttributeSet.h"
 #include "MageCharacterBase.h"
 #include "MageTags.h"
@@ -129,6 +130,26 @@ void MageCombat::Push(AMageCharacterBase* Target, const FVector& Velocity)
 	{
 		Target->LaunchCharacter(Velocity, true, true);
 	}
+}
+
+TArray<AMageCharacterBase*> MageCombat::FindEnemies(const AMageCharacterBase* Caster, const FVector& Center, float Radius)
+{
+	TArray<AMageCharacterBase*> Enemies;
+	if (!IsValid(Caster))
+	{
+		return Enemies;
+	}
+
+	for (AMageCharacterBase* Character : TActorRange<AMageCharacterBase>(Caster->GetWorld()))
+	{
+		const FVector Offset = Character->GetActorLocation() - Center;
+		if (Character->IsAlive() && Caster->IsHostileTo(Character)
+			&& Offset.Size2D() <= Radius + Character->GetSimpleCollisionRadius() && FMath::Abs(Offset.Z) <= 200.0f)
+		{
+			Enemies.Add(Character);
+		}
+	}
+	return Enemies;
 }
 
 void MageCombat::ApplyInvulnerability(AMageCharacterBase* Target, float Duration)

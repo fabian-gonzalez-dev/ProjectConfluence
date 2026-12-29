@@ -1,7 +1,6 @@
 #include "MageFireZone.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "EngineUtils.h"
 #include "MageCharacterBase.h"
 #include "MageEffects.h"
 #include "MageVisuals.h"
@@ -37,7 +36,7 @@ void AMageFireZone::BeginPlay()
 
 	if (HasAuthority())
 	{
-		for (AMageCharacterBase* Enemy : FindEnemies())
+		for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(GetInstigator<AMageCharacterBase>(), GetActorLocation(), Radius))
 		{
 			MageCombat::ApplyDamage(GetInstigator<AMageCharacterBase>(), Enemy, ExplosionDamage);
 		}
@@ -49,29 +48,8 @@ void AMageFireZone::BeginPlay()
 
 void AMageFireZone::BurnEnemies()
 {
-	for (AMageCharacterBase* Enemy : FindEnemies())
+	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(GetInstigator<AMageCharacterBase>(), GetActorLocation(), Radius))
 	{
 		MageCombat::ApplyBurn(GetInstigator<AMageCharacterBase>(), Enemy, BurnDamagePerSecond, BurnDuration);
 	}
-}
-
-TArray<AMageCharacterBase*> AMageFireZone::FindEnemies() const
-{
-	TArray<AMageCharacterBase*> Enemies;
-	const AMageCharacterBase* Caster = GetInstigator<AMageCharacterBase>();
-	if (!Caster)
-	{
-		return Enemies;
-	}
-
-	for (AMageCharacterBase* Character : TActorRange<AMageCharacterBase>(GetWorld()))
-	{
-		const FVector Offset = Character->GetActorLocation() - GetActorLocation();
-		if (Character->IsAlive() && Caster->IsHostileTo(Character)
-			&& Offset.Size2D() <= Radius + Character->GetSimpleCollisionRadius() && FMath::Abs(Offset.Z) <= 200.0f)
-		{
-			Enemies.Add(Character);
-		}
-	}
-	return Enemies;
 }

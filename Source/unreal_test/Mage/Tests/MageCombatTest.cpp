@@ -16,10 +16,12 @@
 #include "MageAbility.h"
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
+#include "MageEarthAbilities.h"
 #include "MageEffects.h"
 #include "MageFireZone.h"
 #include "MagePlayerController.h"
 #include "MageProjectile.h"
+#include "MageQuake.h"
 #include "MageSlime.h"
 #include "MageTags.h"
 #include "MageWaterAbilities.h"
@@ -207,6 +209,40 @@ bool FMageWaterTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageEarthTest, "Mage.Earth", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageEarthTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageCharacter* Ally = Test.Spawn<AMageCharacter>(FVector(0.0f, 200.0f, 0.0f));
+	AMageSlime* Front = Test.Spawn<AMageSlime>(FVector(350.0f, 0.0f, 0.0f));
+	AMageSlime* Behind = Test.Spawn<AMageSlime>(FVector(-350.0f, 0.0f, 0.0f));
+	AMageSlime* Far = Test.Spawn<AMageSlime>(FVector(-600.0f, 0.0f, 0.0f));
+	for (AMageSlime* Each : {Front, Behind, Far})
+	{
+		Each->SetActorTickEnabled(false);
+	}
+
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->MageClass = EMageClass::Earth;
+	Player->Possess(Mage);
+
+	TestTrue(TEXT("Rock cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Rock damage"), Front->GetAttributes()->GetHealth(), 40.0f);
+
+	TestTrue(TEXT("Quake cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	Test.Advance(1.0f);
+	TestFalse(TEXT("Rock and quake kill"), Front->IsAlive());
+	TestEqual(TEXT("Hits once, also behind"), Behind->GetAttributes()->GetHealth(), 20.0f);
+	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
+	TestEqual(TEXT("Ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
+	TestEqual(TEXT("Mage unharmed"), Mage->GetAttributes()->GetHealth(), 100.0f);
+	TestEqual(TEXT("Quake gone"), Test.Count<AMageQuake>(), 0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageInvulnerableTest, "Mage.Invulnerable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageInvulnerableTest::RunTest(const FString& Parameters)
 {
@@ -313,6 +349,14 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	Hold(EKeys::One);
 	TestTrue(TEXT("Key 1 changes back to fire"), Mage->GetMageClass() == EMageClass::Fire);
 	TestFalse(TEXT("Changing class does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+
+	Test.Advance(5.0f);
+	Hold(EKeys::Three);
+	TestTrue(TEXT("Key 3 changes to earth"), Mage->GetMageClass() == EMageClass::Earth);
+	Hold(EKeys::LeftMouseButton);
+	TestEqual(TEXT("Earth basic"), Test.Count<AMageRock>(), 1);
+	Hold(EKeys::RightMouseButton);
+	TestEqual(TEXT("Earth special"), Test.Count<AMageQuake>(), 1);
 
 	TestEqual(TEXT("One step up zooms in"), Scroll(1.0f, 1), 980);
 	TestEqual(TEXT("One step down zooms out"), Scroll(-1.0f, 1), 1100);
