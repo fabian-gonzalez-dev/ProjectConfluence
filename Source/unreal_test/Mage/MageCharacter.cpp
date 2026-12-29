@@ -14,17 +14,15 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
-#include "MageFireAbilities.h"
 #include "MageGameMode.h"
 #include "MagePlayerController.h"
+#include "MageTags.h"
+#include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 
 AMageCharacter::AMageCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
-
-	BasicAbility = UMageFireballAbility::StaticClass();
-	SpecialAbility = UMageFireExplosionAbility::StaticClass();
 
 	// The owner gets full effect info (cooldowns), everyone else only what they need to see
 	AbilitySystem->SetReplicationMode(EGameplayEffectReplicationMode::Mixed);
@@ -56,11 +54,49 @@ void AMageCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 
+	const AMagePlayerController* Player = Cast<AMagePlayerController>(NewController);
+	SetMageClass(Player ? Player->MageClass : MageClass);
+}
+
+void AMageCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AMageCharacter, MageClass);
+}
+
+void AMageCharacter::SetMageClass(EMageClass NewClass)
+{
 	// Possession can happen more than once
-	if (!FindSlot(EMageAbilitySlot::Basic))
+	if (NewClass == MageClass && FindSlot(EMageAbilitySlot::Basic))
 	{
-		AbilitySystem->GiveAbility(FGameplayAbilitySpec(BasicAbility, 1, static_cast<int32>(EMageAbilitySlot::Basic)));
-		AbilitySystem->GiveAbility(FGameplayAbilitySpec(SpecialAbility, 1, static_cast<int32>(EMageAbilitySlot::Special)));
+		return;
+	}
+
+	// Cooldowns are effects, not abilities, so changing class does not reset them
+	MageClass = NewClass;
+	const FMageClassInfo Info = MageClasses::GetInfo(MageClass);
+	AbilitySystem->ClearAllAbilities();
+	AbilitySystem->GiveAbility(FGameplayAbilitySpec(Info.Basic, 1, static_cast<int32>(EMageAbilitySlot::Basic)));
+	AbilitySystem->GiveAbility(FGameplayAbilitySpec(Info.Special, 1, static_cast<int32>(EMageAbilitySlot::Special)));
+}
+
+void AMageCharacter::OnSelectClass(EMageClass NewClass)
+{
+	ServerSelectClass(NewClass);
+}
+
+void AMageCharacter::ServerSelectClass_Implementation(EMageClass NewClass)
+{
+	if (!IsAlive())
+	{
+		return;
+	}
+
+	SetMageClass(NewClass);
+	if (AMagePlayerController* Player = Cast<AMagePlayerController>(Controller))
+	{
+		Player->MageClass = NewClass;
 	}
 }
 
@@ -72,6 +108,10 @@ void AMageCharacter::Tick(float DeltaSeconds)
 	{
 		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, Player->GetCameraDistance(), DeltaSeconds, 10.0f);
 	}
+
+	// Blinks while nothing can hurt it
+	const bool bInvulnerable = AbilitySystem->HasMatchingGameplayTag(MageTags::State_Invulnerable);
+	GetMesh()->SetVisibility(!bInvulnerable || FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.2) < 0.12);
 
 	if (IsLocallyControlled() && IsAlive())
 	{
@@ -131,6 +171,8 @@ void AMageCharacter::CreateInput()
 	SpecialAction = NewObject<UInputAction>(this);
 	ZoomAction = NewObject<UInputAction>(this);
 	ZoomAction->ValueType = EInputActionValueType::Axis1D;
+	FireAction = NewObject<UInputAction>(this);
+	WaterAction = NewObject<UInputAction>(this);
 
 	// X is right and Y is forward
 	auto MapMove = [this](const FKey& Key, bool bForwardAxis, bool bNegative)
@@ -153,6 +195,8 @@ void AMageCharacter::CreateInput()
 	InputMapping->MapKey(BasicAction, EKeys::LeftMouseButton);
 	InputMapping->MapKey(SpecialAction, EKeys::RightMouseButton);
 	InputMapping->MapKey(ZoomAction, EKeys::MouseWheelAxis);
+	InputMapping->MapKey(FireAction, EKeys::One);
+	InputMapping->MapKey(WaterAction, EKeys::Two);
 }
 
 void AMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -175,6 +219,8 @@ void AMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	Input->BindAction(BasicAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnBasic);
 	Input->BindAction(SpecialAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnSpecial);
 	Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &AMageCharacter::OnZoom);
+	Input->BindAction(FireAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Fire);
+	Input->BindAction(WaterAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Water);
 }
 
 void AMageCharacter::OnMove(const FInputActionValue& Value)

@@ -25,6 +25,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float RespawnDelay = 3.0f;
 
+	/** After a respawn, not when joining */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float InvulnerableTime = 2.0f;
+
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	int32 SlimeCount = 4;
 

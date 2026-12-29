@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "MageClasses.h"
 #include "MagePlayerController.generated.h"
 
 /** Keeps the cursor visible while playing, since it is used to aim */
@@ -19,6 +20,9 @@ public:
 
 	/** Chosen camera distance. Kept here so that it survives a respawn */
 	float GetCameraDistance() const { return CameraDistance; }
+
+	/** Server only. Chosen class, kept here so that it survives a respawn */
+	EMageClass MageClass = EMageClass::Fire;
 
 protected:
 

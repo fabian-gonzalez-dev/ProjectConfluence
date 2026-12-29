@@ -20,5 +20,5 @@ public:
 private:
 
 	void DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color);
-	void DrawSlot(const AMageCharacter* Player, EMageAbilitySlot Slot, const FString& Label, float X, float Y);
+	void DrawSlot(const AMageCharacter* Player, EMageAbilitySlot Slot, const FString& Label, const FLinearColor& Color, float X, float Y);
 };

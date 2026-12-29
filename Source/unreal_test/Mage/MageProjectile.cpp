@@ -27,9 +27,8 @@ AMageProjectile::AMageProjectile()
 	Mesh->SetRelativeScale3D(FVector(0.4f));
 	MageVisuals::SetShape(Mesh, TEXT("/Engine/BasicShapes/Sphere"));
 
-	UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
+	Light = CreateDefaultSubobject<UPointLightComponent>(TEXT("Light"));
 	Light->SetupAttachment(Collision);
-	Light->SetLightColor(FLinearColor(1.0f, 0.35f, 0.05f));
 	Light->SetAttenuationRadius(400.0f);
 	Light->SetCastShadows(false);
 
@@ -51,7 +50,8 @@ void AMageProjectile::BeginPlay()
 {
 	Super::BeginPlay();
 
-	MageVisuals::SetColor(Mesh, FLinearColor(1.0f, 0.2f, 0.0f));
+	MageVisuals::SetColor(Mesh, Color);
+	Light->SetLightColor(Color);
 }
 
 void AMageProjectile::OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
@@ -65,8 +65,13 @@ void AMageProjectile::OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor
 	}
 
 	bSpent = true;
-	MageCombat::ApplyDamage(Caster, Target, Damage);
+	HitEnemy(Caster, Target);
 	Destroy();
+}
+
+void AMageProjectile::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy)
+{
+	MageCombat::ApplyDamage(Caster, Enemy, Damage);
 }
 
 void AMageProjectile::OnStopped(const FHitResult& Hit)

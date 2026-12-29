@@ -5,6 +5,7 @@
 #include "MageAbility.generated.h"
 
 class AMageCharacterBase;
+class AMageProjectile;
 
 /** Input slot of an ability. Used as the InputID of the granted ability */
 UENUM()
@@ -42,6 +43,9 @@ protected:
 	virtual void ApplyCooldown(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo) const override;
 
+	/** Where something thrown towards the aimed point starts, facing it horizontally */
+	static FTransform GetLaunchTransform(const AMageCharacterBase* Caster, const FVector& AimPoint);
+
 	UPROPERTY(EditDefaultsOnly, Category="Mage", meta=(ClampMin="0"))
 	float Cooldown = 1.0f;
 
@@ -63,7 +67,7 @@ private:
 	FDelegateHandle AimReceivedHandle;
 };
 
-/** Base for the basic ability of every class, so that all of them deal the same damage at the same rate, without exceptions */
+/** Base for the basic ability of every class: throws a projectile. It is shared so that all of them deal the same damage at the same rate, without exceptions */
 UCLASS(Abstract)
 class UMageBasicAbility : public UMageAbility
 {
@@ -72,4 +76,11 @@ class UMageBasicAbility : public UMageAbility
 public:
 
 	UMageBasicAbility();
+
+protected:
+
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	TSubclassOf<AMageProjectile> ProjectileClass;
 };

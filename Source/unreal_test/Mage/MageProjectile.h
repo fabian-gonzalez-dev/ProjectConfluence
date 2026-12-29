@@ -4,11 +4,13 @@
 #include "GameFramework/Actor.h"
 #include "MageProjectile.generated.h"
 
+class AMageCharacterBase;
+class UPointLightComponent;
 class UProjectileMovementComponent;
 class USphereComponent;
 class UStaticMeshComponent;
 
-/** Flies straight and damages the first enemy of its instigator that it touches. Passes through allies */
+/** Fireball, and base for the projectiles of the other classes. Flies straight and damages the first enemy of its instigator that it touches. Passes through allies */
 UCLASS()
 class AMageProjectile : public AActor
 {
@@ -25,6 +27,12 @@ protected:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 
+	/** Server only */
+	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy);
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	FLinearColor Color = FLinearColor(1.0f, 0.2f, 0.0f);
+
 	UFUNCTION()
 	void OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
@@ -37,6 +45,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(VisibleAnywhere, Category="Mage")
+	TObjectPtr<UPointLightComponent> Light;
 
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UProjectileMovementComponent> Movement;

@@ -11,4 +11,5 @@ namespace MageTags
 
 	UE_DEFINE_GAMEPLAY_TAG(State_Burning, "State.Burning");
 	UE_DEFINE_GAMEPLAY_TAG(State_Slowed, "State.Slowed");
+	UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable, "State.Invulnerable");
 }

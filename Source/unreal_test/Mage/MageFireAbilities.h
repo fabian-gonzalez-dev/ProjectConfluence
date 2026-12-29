@@ -11,8 +11,6 @@ class UMageFireballAbility : public UMageBasicAbility
 	GENERATED_BODY()
 public:
 	UMageFireballAbility();
-protected:
-	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };
 
 /** Fire special: an explosion at the aimed point that leaves the ground burning */

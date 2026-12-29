@@ -33,10 +33,16 @@ namespace
 		Effect.StackPeriodResetPolicy = EGameplayEffectStackingPeriodPolicy::NeverReset;
 	}
 
+	bool CanBeHarmed(const AMageCharacterBase* Target)
+	{
+		return IsValid(Target) && Target->HasAuthority() && Target->IsAlive()
+			&& !Target->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Invulnerable);
+	}
+
 	void ApplyEffect(AMageCharacterBase* Source, AMageCharacterBase* Target, TSubclassOf<UGameplayEffect> EffectClass,
 		const FGameplayTag& MagnitudeTag, float Magnitude, float Duration = 0.0f, const FGameplayTag& GrantedTag = FGameplayTag())
 	{
-		if (!IsValid(Target) || !Target->HasAuthority() || !Target->IsAlive())
+		if (!CanBeHarmed(Target))
 		{
 			return;
 		}
@@ -88,6 +94,12 @@ UMageSlowEffect::UMageSlowEffect()
 	RefreshInsteadOfStacking(*this);
 }
 
+UMageInvulnerableEffect::UMageInvulnerableEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = SetByCaller(MageTags::Data_Duration);
+}
+
 UMageCooldownEffect::UMageCooldownEffect()
 {
 	DurationPolicy = EGameplayEffectDurationType::HasDuration;
@@ -109,4 +121,17 @@ void MageCombat::ApplySlow(AMageCharacterBase* Source, AMageCharacterBase* Targe
 {
 	ApplyEffect(Source, Target, UMageSlowEffect::StaticClass(), MageTags::Data_SpeedMultiplier,
 		SpeedMultiplier, Duration, MageTags::State_Slowed);
+}
+
+void MageCombat::Push(AMageCharacterBase* Target, const FVector& Velocity)
+{
+	if (CanBeHarmed(Target))
+	{
+		Target->LaunchCharacter(Velocity, true, true);
+	}
+}
+
+void MageCombat::ApplyInvulnerability(AMageCharacterBase* Target, float Duration)
+{
+	ApplyEffect(nullptr, Target, UMageInvulnerableEffect::StaticClass(), MageTags::Data_Duration, Duration, 0.0f, MageTags::State_Invulnerable);
 }

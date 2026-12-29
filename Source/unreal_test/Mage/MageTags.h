@@ -14,4 +14,5 @@ namespace MageTags
 
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Burning);
 	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Slowed);
+	UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable);
 }

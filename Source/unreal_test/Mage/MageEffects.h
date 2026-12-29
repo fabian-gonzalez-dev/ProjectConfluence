@@ -34,6 +34,15 @@ public:
 	UMageSlowEffect();
 };
 
+/** Ignores harmful effects while it lasts */
+UCLASS()
+class UMageInvulnerableEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	UMageInvulnerableEffect();
+};
+
 /** Generic cooldown. Each ability supplies its own duration and tag */
 UCLASS()
 class UMageCooldownEffect : public UGameplayEffect
@@ -49,4 +58,9 @@ namespace MageCombat
 	void ApplyDamage(AMageCharacterBase* Source, AMageCharacterBase* Target, float Amount);
 	void ApplyBurn(AMageCharacterBase* Source, AMageCharacterBase* Target, float DamagePerSecond, float Duration);
 	void ApplySlow(AMageCharacterBase* Source, AMageCharacterBase* Target, float SpeedMultiplier, float Duration);
+
+	/** Throws the target with the given velocity */
+	void Push(AMageCharacterBase* Target, const FVector& Velocity);
+
+	void ApplyInvulnerability(AMageCharacterBase* Target, float Duration);
 }

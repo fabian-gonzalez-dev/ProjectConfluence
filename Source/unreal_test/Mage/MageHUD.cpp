@@ -26,8 +26,10 @@ void AMageHUD::DrawHUD()
 		if (Screen.Z > 0.0f)
 		{
 			const bool bBurning = Character->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Burning);
+			const bool bSlowed = Character->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Slowed);
 			const FLinearColor Color = !Character->IsHostileTo(Player) ? FLinearColor::Green
-				: bBurning ? FLinearColor(1.0f, 0.4f, 0.0f) : FLinearColor::Red;
+				: bBurning ? FLinearColor(1.0f, 0.4f, 0.0f)
+				: bSlowed ? FLinearColor(0.1f, 0.4f, 1.0f) : FLinearColor::Red;
 			DrawBar(Screen.X - 30.0f, Screen.Y, 60.0f, 6.0f, Attributes->GetHealth() / Attributes->GetMaxHealth(), Color);
 		}
 	}
@@ -50,8 +52,10 @@ void AMageHUD::DrawHUD()
 		DrawBar(40.0f, Bottom, 300.0f, 24.0f, Attributes->GetHealth() / Attributes->GetMaxHealth(), FLinearColor(0.7f, 0.0f, 0.0f));
 		DrawText(FString::Printf(TEXT("%.0f / %.0f"), Attributes->GetHealth(), Attributes->GetMaxHealth()), FLinearColor::White, 150.0f, Bottom + 3.0f);
 	}
-	DrawSlot(Player, EMageAbilitySlot::Basic, TEXT("Clic izq."), 370.0f, Bottom);
-	DrawSlot(Player, EMageAbilitySlot::Special, TEXT("Clic der."), 480.0f, Bottom);
+	const FMageClassInfo Class = MageClasses::GetInfo(Player->GetMageClass());
+	DrawSlot(Player, EMageAbilitySlot::Basic, TEXT("Clic izq."), Class.Color, 370.0f, Bottom);
+	DrawSlot(Player, EMageAbilitySlot::Special, TEXT("Clic der."), Class.Color, 480.0f, Bottom);
+	DrawText(FString::Printf(TEXT("%s   (1 Fuego, 2 Agua)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 28.0f);
 }
 
 void AMageHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color)
@@ -60,12 +64,12 @@ void AMageHUD::DrawBar(float X, float Y, float Width, float Height, float Fracti
 	DrawRect(Color, X, Y, Width * FMath::Clamp(Fraction, 0.0f, 1.0f), Height);
 }
 
-void AMageHUD::DrawSlot(const AMageCharacter* Player, EMageAbilitySlot Slot, const FString& Label, float X, float Y)
+void AMageHUD::DrawSlot(const AMageCharacter* Player, EMageAbilitySlot Slot, const FString& Label, const FLinearColor& Color, float X, float Y)
 {
 	float Duration = 0.0f;
 	const float Remaining = Player->GetSlotCooldown(Slot, Duration);
 	const float Ready = Duration > 0.0f ? 1.0f - Remaining / Duration : 1.0f;
 
-	DrawBar(X, Y, 100.0f, 24.0f, Ready, Ready >= 1.0f ? FLinearColor(1.0f, 0.35f, 0.0f) : FLinearColor(0.3f, 0.1f, 0.0f));
+	DrawBar(X, Y, 100.0f, 24.0f, Ready, Ready >= 1.0f ? Color : Color * 0.3f);
 	DrawText(Label, FLinearColor::White, X + 20.0f, Y + 3.0f);
 }

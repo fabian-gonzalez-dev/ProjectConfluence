@@ -22,6 +22,8 @@
 #include "MageProjectile.h"
 #include "MageSlime.h"
 #include "MageTags.h"
+#include "MageWaterAbilities.h"
+#include "MageWave.h"
 #include "UObject/UObjectIterator.h"
 
 namespace
@@ -167,6 +169,63 @@ bool FMageFireTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageWaterTest, "Mage.Water", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageWaterTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageCharacter* Ally = Test.Spawn<AMageCharacter>(FVector(200.0f, 0.0f, 0.0f));
+	AMageSlime* Slime = Test.Spawn<AMageSlime>(FVector(500.0f, 0.0f, 0.0f));
+	AMageSlime* Side = Test.Spawn<AMageSlime>(FVector(500.0f, 220.0f, 0.0f));
+	AMageSlime* Outside = Test.Spawn<AMageSlime>(FVector(500.0f, 600.0f, 0.0f));
+	AMageSlime* Behind = Test.Spawn<AMageSlime>(FVector(-200.0f, 0.0f, 0.0f));
+	for (AMageSlime* Each : {Slime, Side, Outside, Behind})
+	{
+		Each->SetActorTickEnabled(false);
+	}
+
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->MageClass = EMageClass::Water;
+	Player->Possess(Mage);
+	TestTrue(TEXT("Class restored on possession"), Mage->GetMageClass() == EMageClass::Water);
+
+	TestTrue(TEXT("Jet cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
+	Test.Advance(0.6f);
+	TestEqual(TEXT("Jet damage"), Slime->GetAttributes()->GetHealth(), 40.0f);
+	TestEqual(TEXT("Jet slows"), Slime->GetCharacterMovement()->MaxWalkSpeed, 132.0f);
+
+	TestTrue(TEXT("Wave cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	Test.Advance(1.0f);
+	TestEqual(TEXT("Wave hits once"), Slime->GetAttributes()->GetHealth(), 25.0f);
+	TestEqual(TEXT("Wave is wide"), Side->GetAttributes()->GetHealth(), 45.0f);
+	TestTrue(TEXT("Pushed away"), Slime->GetActorLocation().X > 700.0f && Side->GetActorLocation().X > 700.0f);
+	TestEqual(TEXT("Out of its width"), Outside->GetAttributes()->GetHealth(), 60.0f);
+	TestEqual(TEXT("Behind the caster"), Behind->GetAttributes()->GetHealth(), 60.0f);
+	TestEqual(TEXT("Ally not pushed"), Ally->GetActorLocation().X, 200.0);
+	TestEqual(TEXT("Wave gone"), Test.Count<AMageWave>(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageInvulnerableTest, "Mage.Invulnerable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageInvulnerableTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+
+	MageCombat::ApplyInvulnerability(Mage, 2.0f);
+	MageCombat::ApplyDamage(nullptr, Mage, 30.0f);
+	MageCombat::ApplySlow(nullptr, Mage, 0.5f, 5.0f);
+	TestEqual(TEXT("No damage"), Mage->GetAttributes()->GetHealth(), 100.0f);
+	TestEqual(TEXT("No slow"), Mage->GetCharacterMovement()->MaxWalkSpeed, 500.0f);
+
+	Test.Advance(2.2f);
+	MageCombat::ApplyDamage(nullptr, Mage, 30.0f);
+	TestEqual(TEXT("Damage once it ends"), Mage->GetAttributes()->GetHealth(), 70.0f);
+	TestTrue(TEXT("Visible once it ends"), Mage->GetMesh()->IsVisible());
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageSlimeTest, "Mage.Slime", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageSlimeTest::RunTest(const FString& Parameters)
 {
@@ -243,6 +302,18 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 		Test.Advance(2.0f);
 		return FMath::RoundToInt(Boom->TargetArmLength);
 	};
+	Test.Advance(3.0f);
+	Hold(EKeys::Two);
+	TestTrue(TEXT("Key 2 changes to water"), Mage->GetMageClass() == EMageClass::Water);
+	TestTrue(TEXT("The controller remembers the class"), Player->MageClass == EMageClass::Water);
+	Hold(EKeys::LeftMouseButton);
+	TestEqual(TEXT("Water basic"), Test.Count<AMageWaterJet>(), 1);
+	Hold(EKeys::RightMouseButton);
+	TestEqual(TEXT("Water special"), Test.Count<AMageWave>(), 1);
+	Hold(EKeys::One);
+	TestTrue(TEXT("Key 1 changes back to fire"), Mage->GetMageClass() == EMageClass::Fire);
+	TestFalse(TEXT("Changing class does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+
 	TestEqual(TEXT("One step up zooms in"), Scroll(1.0f, 1), 980);
 	TestEqual(TEXT("One step down zooms out"), Scroll(-1.0f, 1), 1100);
 	TestEqual(TEXT("Closest zoom"), Scroll(1.0f, 20), 500);

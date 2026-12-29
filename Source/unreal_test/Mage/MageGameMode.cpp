@@ -1,6 +1,7 @@
 #include "MageGameMode.h"
 #include "EngineUtils.h"
 #include "MageCharacter.h"
+#include "MageEffects.h"
 #include "MageHUD.h"
 #include "MagePlayerController.h"
 #include "MageSlime.h"
@@ -45,6 +46,7 @@ void AMageGameMode::Respawn(TWeakObjectPtr<AController> Player)
 		OldBody->Destroy();
 	}
 	RestartPlayer(Player.Get());
+	MageCombat::ApplyInvulnerability(Player->GetPawn<AMageCharacter>(), InvulnerableTime);
 }
 
 void AMageGameMode::SpawnMissingSlime()

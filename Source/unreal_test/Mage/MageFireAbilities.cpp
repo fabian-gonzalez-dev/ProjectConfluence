@@ -7,25 +7,7 @@
 
 UMageFireballAbility::UMageFireballAbility()
 {
-	// Damage and cooldown are shared by the basic of every class
-}
-
-void UMageFireballAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
-{
-	FVector Direction = (AimPoint - Caster->GetActorLocation()).GetSafeNormal2D();
-	if (Direction.IsNearlyZero())
-	{
-		Direction = Caster->GetActorForwardVector();
-	}
-
-	// Fired below chest height so that it also hits small monsters
-	const FVector Location = Caster->GetActorLocation() + Direction * 60.0f - FVector(0.0f, 0.0f, 40.0f);
-	const FTransform Transform(Direction.Rotation(), Location);
-
-	AMageProjectile* Projectile = GetWorld()->SpawnActorDeferred<AMageProjectile>(AMageProjectile::StaticClass(), Transform,
-		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	Projectile->Damage = Damage;
-	Projectile->FinishSpawning(Transform);
+	ProjectileClass = AMageProjectile::StaticClass();
 }
 
 UMageFireExplosionAbility::UMageFireExplosionAbility()

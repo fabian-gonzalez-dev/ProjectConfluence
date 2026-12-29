@@ -3,6 +3,7 @@
 #include "AbilitySystemComponent.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MageProjectile.h"
 #include "MageTags.h"
 
 UMageAbility::UMageAbility()
@@ -16,6 +17,27 @@ UMageBasicAbility::UMageBasicAbility()
 	Cooldown = 0.4f;
 	Damage = 20.0f;
 	CooldownTags.AddTag(MageTags::Cooldown_Basic);
+}
+
+void UMageBasicAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	const FTransform Transform = GetLaunchTransform(Caster, AimPoint);
+	AMageProjectile* Projectile = GetWorld()->SpawnActorDeferred<AMageProjectile>(ProjectileClass, Transform,
+		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Projectile->Damage = Damage;
+	Projectile->FinishSpawning(Transform);
+}
+
+FTransform UMageAbility::GetLaunchTransform(const AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	FVector Direction = (AimPoint - Caster->GetActorLocation()).GetSafeNormal2D();
+	if (Direction.IsNearlyZero())
+	{
+		Direction = Caster->GetActorForwardVector();
+	}
+
+	// Below chest height so that it also hits small monsters
+	return FTransform(Direction.Rotation(), Caster->GetActorLocation() + Direction * 60.0f - FVector(0.0f, 0.0f, 40.0f));
 }
 
 bool UMageAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
