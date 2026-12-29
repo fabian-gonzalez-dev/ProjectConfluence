@@ -27,6 +27,8 @@ Cuatro clases de magia básica: fuego, tierra, agua y viento. Cada mago comienza
 
 Más adelante se añadirán más especiales.
 
+_Pendiente: pasar a cuatro habilidades por clase: básica de golpe leve (clic izquierdo), avanzada de golpe fuerte que empuja (clic derecho), daño en área (Q) y definitiva de gran alcance (E). Falta confirmar las habilidades de cada clase._
+
 Valores actuales en el prototipo (100 unidades = 1 metro):
 
 | Clase | Habilidad | Daño | Enfriamiento | Efecto |
@@ -140,7 +142,16 @@ Cuatro enemigos distintos, todos monstruos pequeños.
 | Duende lanzador | Guarda distancia y dispara | Moverse y priorizar objetivos |
 | Escarabajo acorazado | Resistente, embiste en línea recta | Posicionarse y esquivar |
 
-Valores actuales del slime, el único hecho por ahora: 60 de vida, 10 de daño por segundo al contacto y velocidad de 220 (el mago va a 500). El mapa de prueba mantiene hasta 4 slimes cerca de los jugadores.
+Valores actuales en el prototipo (el mago tiene 100 de vida y velocidad 500):
+
+| Enemigo | Vida | Velocidad | Ataque |
+| --- | --- | --- | --- |
+| Slime | 60 | 220 | 10 por segundo al contacto |
+| Murciélago | 20 | 380 | 5 por segundo al contacto; avanza en zigzag y aparece en grupos de 3 |
+| Duende lanzador | 40 | 260 | Piedra de 10 cada 2 s, esquivable; se mantiene entre 4,5 y 7,5 m y no dispara a través de paredes |
+| Escarabajo acorazado | 150 | 130 | Embestida de 25 que empuja: avisa en rojo 0,8 s, embiste en línea recta y descansa 1,5 s |
+
+El mapa de prueba mantiene cerca de los jugadores hasta 2 slimes, 3 murciélagos, 1 duende y 1 escarabajo.
 
 **¿Habrá jefes en la primera versión?**
 

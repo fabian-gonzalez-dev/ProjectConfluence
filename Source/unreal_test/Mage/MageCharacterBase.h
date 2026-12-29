@@ -41,6 +41,9 @@ protected:
 	/** Server only. What happens after dying: respawn, removal... */
 	virtual void OnDied() {}
 
+	/** Server only. Multiplies the walking speed on top of any slow */
+	void SetSpeedFactor(float Factor);
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Mage")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystem;
 
@@ -60,8 +63,11 @@ private:
 	UFUNCTION()
 	void OnRep_Dead();
 
+	void UpdateWalkSpeed();
 	void OnMoveSpeedChanged(const FOnAttributeChangeData& Data);
 
 	UPROPERTY(ReplicatedUsing=OnRep_Dead)
 	bool bDead = false;
+
+	float SpeedFactor = 1.0f;
 };

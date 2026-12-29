@@ -1,7 +1,10 @@
 #include "MageGameMode.h"
 #include "EngineUtils.h"
+#include "MageBat.h"
+#include "MageBeetle.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MageGoblin.h"
 #include "MageHUD.h"
 #include "MagePlayerController.h"
 #include "MageSlime.h"
@@ -12,6 +15,11 @@ AMageGameMode::AMageGameMode()
 	DefaultPawnClass = AMageCharacter::StaticClass();
 	PlayerControllerClass = AMagePlayerController::StaticClass();
 	HUDClass = AMageHUD::StaticClass();
+
+	Enemies.Add({ AMageSlime::StaticClass(), 2, 1 });
+	Enemies.Add({ AMageBat::StaticClass(), 3, 3 });
+	Enemies.Add({ AMageGoblin::StaticClass(), 1, 1 });
+	Enemies.Add({ AMageBeetle::StaticClass(), 1, 1 });
 }
 
 void AMageGameMode::BeginPlay()
@@ -19,7 +27,7 @@ void AMageGameMode::BeginPlay()
 	Super::BeginPlay();
 
 	FTimerHandle Timer;
-	GetWorldTimerManager().SetTimer(Timer, this, &AMageGameMode::SpawnMissingSlime, SlimeSpawnInterval, true);
+	GetWorldTimerManager().SetTimer(Timer, this, &AMageGameMode::SpawnMissingEnemies, EnemySpawnInterval, true);
 }
 
 void AMageGameMode::ScheduleRespawn(AController* Player)
@@ -49,14 +57,8 @@ void AMageGameMode::Respawn(TWeakObjectPtr<AController> Player)
 	MageCombat::ApplyInvulnerability(Player->GetPawn<AMageCharacter>(), InvulnerableTime);
 }
 
-void AMageGameMode::SpawnMissingSlime()
+void AMageGameMode::SpawnMissingEnemies()
 {
-	int32 Alive = 0;
-	for (const AMageSlime* Slime : TActorRange<AMageSlime>(GetWorld()))
-	{
-		Alive += Slime->IsAlive() ? 1 : 0;
-	}
-
 	TArray<const AMageCharacter*> Players;
 	for (const AMageCharacter* Player : TActorRange<AMageCharacter>(GetWorld()))
 	{
@@ -66,23 +68,46 @@ void AMageGameMode::SpawnMissingSlime()
 		}
 	}
 
-	if (Alive >= SlimeCount || Players.IsEmpty())
+	if (Players.IsEmpty())
 	{
 		return;
 	}
 
-	const FVector Center = Players[FMath::RandHelper(Players.Num())]->GetActorLocation();
-	const FVector Point = Center + FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f).Vector() * FMath::FRandRange(900.0f, 1400.0f);
-
-	// Skipped if there is no floor there. The next attempt will pick another point
-	FHitResult Floor;
-	if (!GetWorld()->LineTraceSingleByObjectType(Floor, Point + FVector(0.0f, 0.0f, 300.0f), Point - FVector(0.0f, 0.0f, 1000.0f),
-		FCollisionObjectQueryParams(ECC_WorldStatic)))
+	// At most one group each time, so that they arrive little by little
+	for (const FMageEnemySpawn& Spawn : Enemies)
 	{
-		return;
-	}
+		int32 Alive = 0;
+		for (const AMageEnemy* Enemy : TActorRange<AMageEnemy>(GetWorld(), Spawn.Enemy))
+		{
+			Alive += Enemy->IsAlive() ? 1 : 0;
+		}
 
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
-	GetWorld()->SpawnActor<AMageSlime>(Floor.ImpactPoint + FVector(0.0f, 0.0f, 50.0f), FRotator::ZeroRotator, Params);
+		if (Alive + Spawn.GroupSize <= Spawn.MaxAlive)
+		{
+			SpawnGroup(Spawn, Players[FMath::RandHelper(Players.Num())]->GetActorLocation());
+			return;
+		}
+	}
+}
+
+void AMageGameMode::SpawnGroup(const FMageEnemySpawn& Spawn, const FVector& Center)
+{
+	const FVector GroupPoint = Center + FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f).Vector() * FMath::FRandRange(900.0f, 1400.0f);
+	for (int32 Index = 0; Index < Spawn.GroupSize; ++Index)
+	{
+		const FVector Point = GroupPoint + FRotator(0.0f, 360.0f * Index / Spawn.GroupSize, 0.0f).Vector() * (Spawn.GroupSize > 1 ? 90.0f : 0.0f);
+
+		// Skipped if there is no floor there. The next attempt will pick another point
+		FHitResult Floor;
+		if (!GetWorld()->LineTraceSingleByObjectType(Floor, Point + FVector(0.0f, 0.0f, 300.0f), Point - FVector(0.0f, 0.0f, 1000.0f),
+			FCollisionObjectQueryParams(ECC_WorldStatic)))
+		{
+			continue;
+		}
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
+		const float HalfHeight = Spawn.Enemy.GetDefaultObject()->GetSimpleCollisionHalfHeight();
+		GetWorld()->SpawnActor<AMageEnemy>(Spawn.Enemy, Floor.ImpactPoint + FVector(0.0f, 0.0f, HalfHeight + 5.0f), FRotator::ZeroRotator, Params);
+	}
 }

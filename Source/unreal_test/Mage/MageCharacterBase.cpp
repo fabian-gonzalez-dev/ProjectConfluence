@@ -62,7 +62,18 @@ void AMageCharacterBase::OnRep_Controller()
 
 void AMageCharacterBase::OnMoveSpeedChanged(const FOnAttributeChangeData& Data)
 {
-	GetCharacterMovement()->MaxWalkSpeed = Data.NewValue;
+	UpdateWalkSpeed();
+}
+
+void AMageCharacterBase::SetSpeedFactor(float Factor)
+{
+	SpeedFactor = Factor;
+	UpdateWalkSpeed();
+}
+
+void AMageCharacterBase::UpdateWalkSpeed()
+{
+	GetCharacterMovement()->MaxWalkSpeed = Attributes->GetMoveSpeed() * SpeedFactor;
 }
 
 void AMageCharacterBase::Die()

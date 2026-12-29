@@ -1,14 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "MageCharacterBase.h"
+#include "MageEnemy.h"
 #include "MageSlime.generated.h"
-
-class UStaticMeshComponent;
 
 /** Slow monster that goes straight for the nearest player and hurts on contact */
 UCLASS()
-class AMageSlime : public AMageCharacterBase
+class AMageSlime : public AMageEnemy
 {
 	GENERATED_BODY()
 
@@ -18,22 +16,5 @@ public:
 
 protected:
 
-	virtual void BeginPlay() override;
-	virtual void Tick(float DeltaSeconds) override;
-	virtual void OnDied() override;
-
-	UPROPERTY(VisibleAnywhere, Category="Mage")
-	TObjectPtr<UStaticMeshComponent> Body;
-
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float ContactDamage = 10.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float AttackInterval = 1.0f;
-
-private:
-
-	class AMageCharacter* FindNearestPlayer() const;
-
-	double NextAttackTime = 0.0;
+	virtual void UpdateBehavior(AMageCharacter* Target) override;
 };

@@ -6,8 +6,11 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Components/StaticMeshComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -15,10 +18,13 @@
 #include "GameFramework/WorldSettings.h"
 #include "MageAbility.h"
 #include "MageAttributeSet.h"
+#include "MageBat.h"
+#include "MageBeetle.h"
 #include "MageCharacter.h"
 #include "MageEarthAbilities.h"
 #include "MageEffects.h"
 #include "MageFireZone.h"
+#include "MageGoblin.h"
 #include "MagePlayerController.h"
 #include "MageProjectile.h"
 #include "MageQuake.h"
@@ -71,6 +77,26 @@ namespace
 			Character->GetCharacterMovement()->GravityScale = 0.0f;
 			Character->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
 			return Character;
+		}
+
+		/** Box with its base at the given location */
+		void AddBlock(const FVector& Base, const FVector& Size)
+		{
+			AStaticMeshActor* Block = World->SpawnActor<AStaticMeshActor>(Base + FVector(0.0f, 0.0f, Size.Z * 0.5f), FRotator::ZeroRotator);
+			Block->SetMobility(EComponentMobility::Movable);
+			Block->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube")));
+			Block->SetActorScale3D(Size / 100.0f);
+			Block->GetStaticMeshComponent()->SetCollisionObjectType(ECC_WorldStatic);
+		}
+
+		void AddFloor() { AddBlock(FVector(0.0f, 0.0f, -100.0f), FVector(10000.0f, 10000.0f, 100.0f)); }
+
+		/** Needs a floor */
+		template<typename T>
+		T* SpawnWalking(float X, float Y)
+		{
+			const float Height = GetDefault<T>()->GetSimpleCollisionHalfHeight() + 3.0f;
+			return World->SpawnActor<T>(FVector(X, Y, Height), FRotator::ZeroRotator);
 		}
 
 		template<typename T>
@@ -324,6 +350,102 @@ bool FMageSlimeTest::RunTest(const FString& Parameters)
 	// Contact damage lands once per second: at 0 and at 1
 	Test.Advance(1.5f);
 	TestEqual(TEXT("Contact damage"), Mage->GetAttributes()->GetHealth(), 80.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageBatTest, "Mage.Bat", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageBatTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	AMageBat* Bat = Test.SpawnWalking<AMageBat>(700.0f, 0.0f);
+
+	Test.Advance(1.0f);
+	TestEqual(TEXT("Not there yet"), Mage->GetAttributes()->GetHealth(), 100.0f);
+	Test.Advance(1.8f);
+	TestTrue(TEXT("Reached and bit the mage"), Mage->GetAttributes()->GetHealth() < 100.0f);
+
+	MageCombat::ApplyDamage(Mage, Bat, 20.0f);
+	TestFalse(TEXT("Dies from one basic attack"), Bat->IsAlive());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageGoblinTest, "Mage.Goblin", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageGoblinTest::RunTest(const FString& Parameters)
+{
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageGoblin* Goblin = Test.SpawnWalking<AMageGoblin>(600.0f, 0.0f);
+		AMageSlime* Slime = Test.SpawnWalking<AMageSlime>(300.0f, 0.0f);
+		Slime->SetActorTickEnabled(false);
+
+		Test.Advance(2.2f);
+		TestEqual(TEXT("Stone hits the mage"), Mage->GetAttributes()->GetHealth(), 90.0f);
+		TestEqual(TEXT("Stone passes through other monsters"), Slime->GetAttributes()->GetHealth(), 60.0f);
+		TestTrue(TEXT("Stays at its distance"), FMath::IsNearlyEqual(Goblin->GetActorLocation().X, 600.0, 5.0));
+	}
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageGoblin* Goblin = Test.SpawnWalking<AMageGoblin>(200.0f, 0.0f);
+		Test.Advance(2.0f);
+		TestTrue(TEXT("Backs off"), Goblin->GetActorLocation().X > 440.0);
+	}
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		Test.AddBlock(FVector(300.0f, 0.0f, 0.0f), FVector(50.0f, 1000.0f, 300.0f));
+		Test.SpawnWalking<AMageGoblin>(600.0f, 0.0f);
+		Test.Advance(1.5f);
+		TestEqual(TEXT("Does not throw through walls"), Test.Count<AMageGoblinStone>(), 0);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageBeetleTest, "Mage.Beetle", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageBeetleTest::RunTest(const FString& Parameters)
+{
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageBeetle* Beetle = Test.SpawnWalking<AMageBeetle>(600.0f, 0.0f);
+		// Characters without a local controller do not move
+		APlayerController* Player = Test.World->SpawnActor<APlayerController>();
+		Player->SetAsLocalPlayerController();
+		Player->Possess(Mage);
+
+		Test.Advance(0.5f);
+		TestTrue(TEXT("Warns first"), Beetle->GetPhase() == EMageBeetlePhase::Aim);
+		Test.Advance(1.7f);
+		TestEqual(TEXT("Charge hits once"), Mage->GetAttributes()->GetHealth(), 75.0f);
+		TestTrue(FString::Printf(TEXT("Knocked back (to %.0f)"), Mage->GetActorLocation().X), Mage->GetActorLocation().X < -150.0);
+		TestTrue(TEXT("Rests afterwards"), Beetle->GetPhase() == EMageBeetlePhase::Rest);
+	}
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		Test.SpawnWalking<AMageBeetle>(600.0f, 0.0f);
+		Test.Advance(0.5f);
+		Mage->SetActorLocation(Mage->GetActorLocation() + FVector(0.0f, 250.0f, 0.0f));
+		Test.Advance(1.7f);
+		TestEqual(TEXT("Dodged by stepping aside"), Mage->GetAttributes()->GetHealth(), 100.0f);
+	}
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageBeetle* Beetle = Test.SpawnWalking<AMageBeetle>(600.0f, 0.0f);
+		Test.AddBlock(FVector(300.0f, 0.0f, 0.0f), FVector(50.0f, 1000.0f, 300.0f));
+		Test.Advance(1.6f);
+		TestTrue(TEXT("A wall ends the charge"), Beetle->GetPhase() == EMageBeetlePhase::Rest);
+	}
 	return true;
 }
 
