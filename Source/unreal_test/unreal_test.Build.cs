@@ -21,13 +21,17 @@ public class unreal_test : ModuleRules
 			"GameplayStateTreeModule",
 			"Niagara",
 			"UMG",
-			"Slate"
+			"Slate",
+			"GameplayAbilities",
+			"GameplayTags",
+			"GameplayTasks"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
 
 		PublicIncludePaths.AddRange(new string[] {
 			"unreal_test",
+			"unreal_test/Mage",
 			"unreal_test/Variant_Strategy",
 			"unreal_test/Variant_Strategy/UI",
 			"unreal_test/Variant_TwinStick",

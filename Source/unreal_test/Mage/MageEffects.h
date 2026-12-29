@@ -1,0 +1,52 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayEffect.h"
+#include "MageEffects.generated.h"
+
+class AMageCharacterBase;
+
+/** Instant damage */
+UCLASS()
+class UMageDamageEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	UMageDamageEffect();
+};
+
+/** Damage over time. Reapplying it refreshes the duration instead of adding up */
+UCLASS()
+class UMageBurnEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	static constexpr float TickInterval = 0.5f;
+	UMageBurnEffect();
+};
+
+/** Multiplies movement speed for a while. Reapplying it refreshes the duration */
+UCLASS()
+class UMageSlowEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	UMageSlowEffect();
+};
+
+/** Generic cooldown. Each ability supplies its own duration and tag */
+UCLASS()
+class UMageCooldownEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	UMageCooldownEffect();
+};
+
+/** Server-side helpers to apply combat effects. Source may be null (e.g. the caster already died) */
+namespace MageCombat
+{
+	void ApplyDamage(AMageCharacterBase* Source, AMageCharacterBase* Target, float Amount);
+	void ApplyBurn(AMageCharacterBase* Source, AMageCharacterBase* Target, float DamagePerSecond, float Duration);
+	void ApplySlow(AMageCharacterBase* Source, AMageCharacterBase* Target, float SpeedMultiplier, float Duration);
+}

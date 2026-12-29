@@ -1,0 +1,117 @@
+#include "MageAbility.h"
+#include "Abilities/GameplayAbilityTargetTypes.h"
+#include "AbilitySystemComponent.h"
+#include "MageCharacter.h"
+#include "MageEffects.h"
+#include "MageTags.h"
+
+UMageAbility::UMageAbility()
+{
+	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
+}
+
+UMageBasicAbility::UMageBasicAbility()
+{
+	Cooldown = 0.4f;
+	Damage = 20.0f;
+	CooldownTags.AddTag(MageTags::Cooldown_Basic);
+}
+
+bool UMageAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	const AMageCharacterBase* Caster = ActorInfo ? Cast<AMageCharacterBase>(ActorInfo->AvatarActor.Get()) : nullptr;
+	return Caster && Caster->IsAlive() && Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
+}
+
+void UMageAbility::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
+	const FPredictionKey ActivationKey = ActivationInfo.GetActivationPredictionKey();
+
+	if (!ActorInfo->IsLocallyControlled())
+	{
+		// Server running a remote player's ability: wait for that player's aim point
+		AimReceivedHandle = ASC->AbilityTargetDataSetDelegate(Handle, ActivationKey).AddUObject(this, &UMageAbility::OnAimReceived);
+		ASC->CallReplicatedTargetDataDelegatesIfSet(Handle, ActivationKey);
+		return;
+	}
+
+	const AMageCharacter* Caster = Cast<AMageCharacter>(ActorInfo->AvatarActor.Get());
+	const FVector AimPoint = Caster ? Caster->GetAimPoint() : ActorInfo->AvatarActor->GetActorLocation();
+
+	if (ActorInfo->IsNetAuthority())
+	{
+		ExecuteAndEnd(AimPoint);
+		return;
+	}
+
+	FScopedPredictionWindow PredictionWindow(ASC);
+
+	FGameplayAbilityTargetData_LocationInfo* AimData = new FGameplayAbilityTargetData_LocationInfo();
+	AimData->TargetLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform;
+	AimData->TargetLocation.LiteralTransform = FTransform(AimPoint);
+
+	ASC->CallServerSetReplicatedTargetData(Handle, ActivationKey, FGameplayAbilityTargetDataHandle(AimData), FGameplayTag(), ASC->ScopedPredictionKey);
+
+	// Only ends locally: the server ends its own copy once the aim point arrives
+	EndAbility(Handle, ActorInfo, ActivationInfo, false, false);
+}
+
+void UMageAbility::OnAimReceived(const FGameplayAbilityTargetDataHandle& Data, FGameplayTag ApplicationTag)
+{
+	// Copied first, because consuming the replicated data may invalidate the reference
+	const FGameplayAbilityTargetDataHandle AimData = Data;
+
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	const FPredictionKey ActivationKey = CurrentActivationInfo.GetActivationPredictionKey();
+	ASC->AbilityTargetDataSetDelegate(CurrentSpecHandle, ActivationKey).Remove(AimReceivedHandle);
+	ASC->ConsumeClientReplicatedTargetData(CurrentSpecHandle, ActivationKey);
+
+	const FGameplayAbilityTargetData* Aim = AimData.Get(0);
+	const FVector AimPoint = Aim && Aim->HasEndPoint() ? Aim->GetEndPoint() : FVector(NAN);
+	if (AimPoint.ContainsNaN())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+		return;
+	}
+
+	ExecuteAndEnd(AimPoint);
+}
+
+void UMageAbility::ExecuteAndEnd(const FVector& AimPoint)
+{
+	AMageCharacterBase* Caster = Cast<AMageCharacterBase>(GetAvatarActorFromActorInfo());
+	if (Caster && Caster->IsAlive())
+	{
+		const FVector Origin = Caster->GetActorLocation();
+		ExecuteOnServer(Caster, Origin + (AimPoint - Origin).GetClampedToMaxSize(MaxRange));
+	}
+
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UMageAbility::ApplyCooldown(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo) const
+{
+	if (Cooldown <= 0.0f)
+	{
+		return;
+	}
+
+	const FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(Handle, ActorInfo, ActivationInfo, UMageCooldownEffect::StaticClass());
+	if (Spec.IsValid())
+	{
+		Spec.Data->SetSetByCallerMagnitude(MageTags::Data_Duration, Cooldown);
+		Spec.Data->DynamicGrantedTags.AppendTags(CooldownTags);
+		ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
+	}
+}

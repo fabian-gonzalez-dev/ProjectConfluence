@@ -1,0 +1,14 @@
+#include "MageTags.h"
+
+namespace MageTags
+{
+	UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
+	UE_DEFINE_GAMEPLAY_TAG(Data_Duration, "Data.Duration");
+	UE_DEFINE_GAMEPLAY_TAG(Data_SpeedMultiplier, "Data.SpeedMultiplier");
+
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Basic, "Cooldown.Basic");
+	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Special, "Cooldown.Special");
+
+	UE_DEFINE_GAMEPLAY_TAG(State_Burning, "State.Burning");
+	UE_DEFINE_GAMEPLAY_TAG(State_Slowed, "State.Slowed");
+}

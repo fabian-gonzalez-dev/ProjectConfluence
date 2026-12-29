@@ -1,0 +1,112 @@
+#include "MageEffects.h"
+#include "AbilitySystemComponent.h"
+#include "MageAttributeSet.h"
+#include "MageCharacterBase.h"
+#include "MageTags.h"
+
+namespace
+{
+	FGameplayEffectModifierMagnitude SetByCaller(const FGameplayTag& Tag)
+	{
+		FSetByCallerFloat Value;
+		Value.DataTag = Tag;
+		return FGameplayEffectModifierMagnitude(Value);
+	}
+
+	void AddModifier(UGameplayEffect& Effect, const FGameplayAttribute& Attribute, EGameplayModOp::Type Op, const FGameplayTag& MagnitudeTag)
+	{
+		FGameplayModifierInfo& Modifier = Effect.Modifiers.AddDefaulted_GetRef();
+		Modifier.Attribute = Attribute;
+		Modifier.ModifierOp = Op;
+		Modifier.ModifierMagnitude = SetByCaller(MagnitudeTag);
+	}
+
+	void RefreshInsteadOfStacking(UGameplayEffect& Effect)
+	{
+		// The engine only exposes a getter as replacement, there is no setter for native effects yet
+		PRAGMA_DISABLE_DEPRECATION_WARNINGS
+		Effect.StackingType = EGameplayEffectStackingType::AggregateByTarget;
+		PRAGMA_ENABLE_DEPRECATION_WARNINGS
+		Effect.StackLimitCount = 1;
+		Effect.StackDurationRefreshPolicy = EGameplayEffectStackingDurationPolicy::RefreshOnSuccessfulApplication;
+		// Otherwise an effect reapplied faster than its period would never tick
+		Effect.StackPeriodResetPolicy = EGameplayEffectStackingPeriodPolicy::NeverReset;
+	}
+
+	void ApplyEffect(AMageCharacterBase* Source, AMageCharacterBase* Target, TSubclassOf<UGameplayEffect> EffectClass,
+		const FGameplayTag& MagnitudeTag, float Magnitude, float Duration = 0.0f, const FGameplayTag& GrantedTag = FGameplayTag())
+	{
+		if (!IsValid(Target) || !Target->HasAuthority() || !Target->IsAlive())
+		{
+			return;
+		}
+
+		UAbilitySystemComponent* TargetASC = Target->GetAbilitySystemComponent();
+		UAbilitySystemComponent* SourceASC = IsValid(Source) ? Source->GetAbilitySystemComponent() : TargetASC;
+
+		const FGameplayEffectSpecHandle Spec = SourceASC->MakeOutgoingSpec(EffectClass, 1.0f, SourceASC->MakeEffectContext());
+		if (!Spec.IsValid())
+		{
+			return;
+		}
+
+		Spec.Data->SetSetByCallerMagnitude(MagnitudeTag, Magnitude);
+		if (Duration > 0.0f)
+		{
+			Spec.Data->SetSetByCallerMagnitude(MageTags::Data_Duration, Duration);
+		}
+		if (GrantedTag.IsValid())
+		{
+			Spec.Data->DynamicGrantedTags.AddTag(GrantedTag);
+		}
+
+		SourceASC->ApplyGameplayEffectSpecToTarget(*Spec.Data, TargetASC);
+	}
+}
+
+UMageDamageEffect::UMageDamageEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::Instant;
+	AddModifier(*this, UMageAttributeSet::GetDamageAttribute(), EGameplayModOp::Additive, MageTags::Data_Damage);
+}
+
+UMageBurnEffect::UMageBurnEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = SetByCaller(MageTags::Data_Duration);
+	Period = FScalableFloat(TickInterval);
+	bExecutePeriodicEffectOnApplication = false;
+	AddModifier(*this, UMageAttributeSet::GetDamageAttribute(), EGameplayModOp::Additive, MageTags::Data_Damage);
+	RefreshInsteadOfStacking(*this);
+}
+
+UMageSlowEffect::UMageSlowEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = SetByCaller(MageTags::Data_Duration);
+	AddModifier(*this, UMageAttributeSet::GetMoveSpeedAttribute(), EGameplayModOp::Multiplicitive, MageTags::Data_SpeedMultiplier);
+	RefreshInsteadOfStacking(*this);
+}
+
+UMageCooldownEffect::UMageCooldownEffect()
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = SetByCaller(MageTags::Data_Duration);
+}
+
+void MageCombat::ApplyDamage(AMageCharacterBase* Source, AMageCharacterBase* Target, float Amount)
+{
+	ApplyEffect(Source, Target, UMageDamageEffect::StaticClass(), MageTags::Data_Damage, Amount);
+}
+
+void MageCombat::ApplyBurn(AMageCharacterBase* Source, AMageCharacterBase* Target, float DamagePerSecond, float Duration)
+{
+	ApplyEffect(Source, Target, UMageBurnEffect::StaticClass(), MageTags::Data_Damage,
+		DamagePerSecond * UMageBurnEffect::TickInterval, Duration, MageTags::State_Burning);
+}
+
+void MageCombat::ApplySlow(AMageCharacterBase* Source, AMageCharacterBase* Target, float SpeedMultiplier, float Duration)
+{
+	ApplyEffect(Source, Target, UMageSlowEffect::StaticClass(), MageTags::Data_SpeedMultiplier,
+		SpeedMultiplier, Duration, MageTags::State_Slowed);
+}

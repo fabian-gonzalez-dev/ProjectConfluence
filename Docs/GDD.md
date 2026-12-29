@@ -58,6 +58,10 @@ Ninguna por ahora.
 
 Muy simple: apuntar y disparar las habilidades de tu clase de magia.
 
+- El ataque básico hace el mismo daño y tiene la misma velocidad de ataque en todas las clases, sin excepciones.
+- Al mantener el clic izquierdo, el ataque básico se repite solo.
+- La rueda del ratón acerca y aleja la cámara.
+
 ## Progresión
 
 **¿El personaje sube solo por nivel o también con un árbol de habilidades?**
