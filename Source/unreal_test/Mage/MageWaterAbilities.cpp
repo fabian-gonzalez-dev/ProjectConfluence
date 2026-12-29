@@ -1,18 +1,12 @@
 #include "MageWaterAbilities.h"
 #include "MageCharacterBase.h"
-#include "MageEffects.h"
+#include "MageGeyser.h"
 #include "MageStorm.h"
 #include "MageWave.h"
 
 AMageWaterBall::AMageWaterBall()
 {
 	Color = FLinearColor(0.02f, 0.25f, 1.0f);
-}
-
-void AMageWaterBall::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy)
-{
-	Super::HitEnemy(Caster, Enemy);
-	MageCombat::ApplySlow(Caster, Enemy, SlowMultiplier, SlowDuration);
 }
 
 UMageWaterBallAbility::UMageWaterBallAbility()
@@ -23,6 +17,16 @@ UMageWaterBallAbility::UMageWaterBallAbility()
 void UMageWaveAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
 	SpawnEffect<AMageWave>(Caster, GetLaunchTransform(Caster, AimPoint));
+}
+
+UMageGeyserAbility::UMageGeyserAbility()
+{
+	Damage = 40.0f;
+}
+
+void UMageGeyserAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
+{
+	SpawnEffect<AMageGeyser>(Caster, FTransform(FindFloor(AimPoint)));
 }
 
 void UMageDelugeAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)

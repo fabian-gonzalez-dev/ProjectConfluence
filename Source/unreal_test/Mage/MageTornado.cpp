@@ -58,14 +58,6 @@ void AMageTornado::Tick(float DeltaSeconds)
 		const float Angle = Time * 12.0f + Index * 0.9f;
 		Rings[Index]->SetRelativeLocation(FVector(FMath::Cos(Angle) * 25.0f, FMath::Sin(Angle) * 25.0f, 20.0f + Index * 40.0f));
 	}
-
-	if (HasAuthority())
-	{
-		for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(GetInstigator<AMageCharacterBase>(), GetActorLocation(), Radius))
-		{
-			MageCombat::Pull(Enemy, GetActorLocation(), PullSpeed * DeltaSeconds);
-		}
-	}
 }
 
 void AMageTornado::HitEnemies()
@@ -79,7 +71,5 @@ void AMageTornado::HitEnemies()
 	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
 	{
 		MageCombat::ApplyDamage(Caster, Enemy, Damage / DamageCount);
-		// If they kept walking, those that touch each other would block the pull and escape together
-		MageCombat::ApplyRoot(Caster, Enemy, DamageInterval + 0.1f);
 	}
 }

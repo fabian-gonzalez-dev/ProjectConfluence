@@ -97,13 +97,8 @@ void AMageStorm::Pulse()
 	AMageCharacterBase* Caster = GetInstigator<AMageCharacterBase>();
 	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
 	{
-		HitEnemy(Caster, Enemy, Damage / PulseCount);
+		MageCombat::ApplyDamage(Caster, Enemy, Damage / PulseCount);
 	}
-}
-
-void AMageStorm::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy, float PulseDamage)
-{
-	MageCombat::ApplyDamage(Caster, Enemy, PulseDamage);
 }
 
 FVector AMageStorm::GetRandomSpot(int32 Index, int32 Cycle) const
@@ -135,13 +130,6 @@ AMageDeluge::AMageDeluge()
 	SetPulses(5, 1.0f);
 	Color = FLinearColor(0.02f, 0.25f, 1.0f);
 	AddPieces(60, TEXT("/Engine/BasicShapes/Cylinder"), FVector(0.06f, 0.06f, 1.0f));
-}
-
-void AMageDeluge::HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy, float PulseDamage)
-{
-	Super::HitEnemy(Caster, Enemy, PulseDamage);
-	// Lasts until the next pulse
-	MageCombat::ApplySlow(Caster, Enemy, 0.6f, 1.2f);
 }
 
 void AMageDeluge::UpdatePieces(float Time)

@@ -13,7 +13,7 @@ FMageClassInfo MageClasses::GetInfo(EMageClass Class)
 		{
 			{ TEXT("Bola de agua"), UMageWaterBallAbility::StaticClass() },
 			{ TEXT("Ola"), UMageWaveAbility::StaticClass() },
-			{ TEXT("(pendiente)"), nullptr },
+			{ TEXT("G\u00E9iser"), UMageGeyserAbility::StaticClass() },
 			{ TEXT("Diluvio"), UMageDelugeAbility::StaticClass() }
 		} };
 	case EMageClass::Earth:

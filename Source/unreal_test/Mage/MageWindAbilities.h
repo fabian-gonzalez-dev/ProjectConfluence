@@ -32,7 +32,7 @@ protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };
 
-/** A tornado at the aimed point that gathers enemies */
+/** A tornado at the aimed point */
 UCLASS()
 class UMageTornadoAbility : public UMageAreaAbility
 {

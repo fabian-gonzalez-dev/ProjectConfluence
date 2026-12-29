@@ -24,6 +24,7 @@
 #include "MageEarthAbilities.h"
 #include "MageEffects.h"
 #include "MageFireZone.h"
+#include "MageGeyser.h"
 #include "MageGoblin.h"
 #include "MagePlayerController.h"
 #include "MageProjectile.h"
@@ -161,7 +162,7 @@ bool FMageBasicsTest::RunTest(const FString& Parameters)
 		for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(Rules); ++Slot)
 		{
 			const TSubclassOf<UMageAbility> Ability = Info.Slots[Slot].Ability;
-			if (!Ability)
+			if (!TestNotNull(FString::Printf(TEXT("%s, slot %d"), *Info.Name, Slot), Ability.Get()))
 			{
 				continue;
 			}
@@ -237,7 +238,7 @@ bool FMageWaterTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Jet cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
 	Test.Advance(0.6f);
 	TestEqual(TEXT("Jet damage"), Slime->GetAttributes()->GetHealth(), 40.0f);
-	TestEqual(TEXT("Jet slows"), Slime->GetCharacterMovement()->MaxWalkSpeed, 132.0f);
+	TestEqual(TEXT("Does not slow"), Slime->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
 
 	TestTrue(TEXT("Wave cast"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
 	Test.Advance(1.0f);
@@ -276,9 +277,7 @@ bool FMageEarthTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("Spikes cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
 	Test.Advance(1.0f);
-	TestEqual(TEXT("Held by the spikes"), Behind->GetCharacterMovement()->MaxWalkSpeed, 0.0f);
-	Test.Advance(1.3f);
-	TestEqual(TEXT("Released"), Behind->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
+	TestEqual(TEXT("Can walk"), Behind->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
 	TestFalse(TEXT("Rock and spikes kill"), Front->IsAlive());
 	TestEqual(TEXT("Hits once, also behind"), Behind->GetAttributes()->GetHealth(), 20.0f);
 	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
@@ -297,14 +296,9 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 	AMageSlime* Target = Test.Spawn<AMageSlime>(FVector(700.0f, 0.0f, 0.0f));
 	AMageSlime* Side = Test.Spawn<AMageSlime>(FVector(600.0f, 350.0f, 0.0f));
 	AMageSlime* Far = Test.Spawn<AMageSlime>(FVector(600.0f, 700.0f, 0.0f));
-	// The ally stands between this one and the center
-	AMageSlime* Blocked = Test.Spawn<AMageSlime>(FVector(590.0f, -345.0f, 0.0f));
-	Blocked->SetActorTickEnabled(false);
-	// The side one keeps walking towards the players, and the tornado must beat it
+	Side->SetActorTickEnabled(false);
 	Target->SetActorTickEnabled(false);
 	Far->SetActorTickEnabled(false);
-	// Test characters fly, and by default that is much faster than walking
-	Side->GetCharacterMovement()->MaxFlySpeed = Side->GetCharacterMovement()->MaxWalkSpeed;
 
 	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 	Player->SetAsLocalPlayerController();
@@ -318,23 +312,13 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 
 	// Without a cursor it is cast 600 units ahead
 	TestTrue(TEXT("Tornado cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
-	Test.Advance(0.1f);
-	TestEqual(TEXT("Cannot walk inside"), Side->GetCharacterMovement()->MaxWalkSpeed, 0.0f);
-	Test.Advance(2.7f);
-	const FVector Center(600.0f, 0.0f, 0.0f);
-	for (const AMageSlime* Each : {Target, Side})
-	{
-		const double Distance = FVector::Dist2D(Each->GetActorLocation(), Center);
-		TestTrue(FString::Printf(TEXT("Gathered at the center (distance %.0f)"), Distance), Distance < 100.0);
-	}
-	const double BlockedDistance = FVector::Dist2D(Blocked->GetActorLocation(), Center);
-	TestTrue(FString::Printf(TEXT("Goes around the ally (distance %.0f)"), BlockedDistance), BlockedDistance < 150.0);
-	Test.Advance(0.6f);
-	TestEqual(TEXT("Walks again"), Side->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
+	Test.Advance(3.4f);
 	TestEqual(TEXT("Tornado gone"), Test.Count<AMageTornado>(), 0);
 	TestEqual(TEXT("Total damage"), Side->GetAttributes()->GetHealth(), 30.0f);
 	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
-	TestEqual(TEXT("Ally not dragged"), Ally->GetActorLocation().Y, -250.0);
+	TestEqual(TEXT("Ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
+	TestEqual(TEXT("Does not move enemies"), Side->GetActorLocation(), FVector(600.0f, 350.0f, 0.0f));
+	TestEqual(TEXT("They can walk"), Side->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
 	return true;
 }
 
@@ -411,12 +395,8 @@ bool FMageUltimateTest::RunTest(const FString& Parameters)
 
 		const FString Name = MageClasses::GetInfo(Player->MageClass).Name;
 		TestTrue(Name + TEXT(": cast"), Mage->ActivateSlot(EMageAbilitySlot::Ultimate));
-		Test.Advance(2.2f);
-		if (Player->MageClass == EMageClass::Water)
-		{
-			TestEqual(TEXT("The deluge slows"), Inside->GetCharacterMovement()->MaxWalkSpeed, 78.0f);
-		}
-		Test.Advance(3.4f);
+		Test.Advance(5.6f);
+		TestEqual(Name + TEXT(": does not slow"), Inside->GetCharacterMovement()->MaxWalkSpeed, 130.0f);
 		TestEqual(Name + TEXT(": total damage"), Inside->GetAttributes()->GetHealth(), 50.0f);
 		TestEqual(Name + TEXT(": out of reach"), Outside->GetAttributes()->GetHealth(), 150.0f);
 		TestEqual(Name + TEXT(": ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
@@ -444,6 +424,35 @@ bool FMageUltimateTest::RunTest(const FString& Parameters)
 		Test.Advance(0.1f);
 		TestEqual(TEXT("Hurricane ends with the mage"), Test.Count<AMageStorm>(), 0);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageGeyserTest, "Mage.Geyser", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageGeyserTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageCharacter* Ally = Test.Spawn<AMageCharacter>(FVector(600.0f, -200.0f, 0.0f));
+	// Cast 600 units ahead, since there is no cursor
+	AMageSlime* Inside = Test.Spawn<AMageSlime>(FVector(600.0f, 350.0f, 0.0f));
+	AMageSlime* Outside = Test.Spawn<AMageSlime>(FVector(600.0f, 700.0f, 0.0f));
+	Inside->SetActorTickEnabled(false);
+	Outside->SetActorTickEnabled(false);
+
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->MageClass = EMageClass::Water;
+	Player->Possess(Mage);
+
+	TestTrue(TEXT("Cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
+	Test.Advance(0.4f);
+	TestEqual(TEXT("Warns before bursting"), Inside->GetAttributes()->GetHealth(), 60.0f);
+	Test.Advance(1.0f);
+	TestEqual(TEXT("Hits once"), Inside->GetAttributes()->GetHealth(), 20.0f);
+	TestEqual(TEXT("Does not move enemies"), Inside->GetActorLocation(), FVector(600.0f, 350.0f, 0.0f));
+	TestEqual(TEXT("Out of the radius"), Outside->GetAttributes()->GetHealth(), 60.0f);
+	TestEqual(TEXT("Ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
+	TestEqual(TEXT("Gone"), Test.Count<AMageGeyser>(), 0);
 	return true;
 }
 

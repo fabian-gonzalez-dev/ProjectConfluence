@@ -24,8 +24,10 @@ Cada clase tiene cuatro habilidades: una básica de golpe leve, una fuerte que e
 | --- | --- | --- | --- | --- | --- |
 | Fuego | Daño en área | Bola de fuego | Gran bola de fuego | Explosión | Lluvia de meteoros |
 | Tierra | Daño cuerpo a cuerpo | Roca | Peñasco | Picos | Terremoto |
-| Agua | Control y apoyo | Bola de agua | Ola | _Pendiente_ | Diluvio |
+| Agua | Control y apoyo | Bola de agua | Ola | Géiser | Diluvio |
 | Viento | Velocidad | Cuchilla | Ráfaga | Tornado | Huracán |
+
+Por ahora las habilidades solo hacen daño: no ralentizan, inmovilizan ni arrastran a los enemigos. La única excepción es el empuje de la fuerte.
 
 Los valores de cada tipo son iguales en todas las clases, salvo el daño de la Q:
 
@@ -43,15 +45,15 @@ Detalle de cada habilidad en el prototipo:
 | Fuego | Gran bola de fuego | Estalla al chocar y golpea en un radio de 1,5 m |
 | Fuego | Explosión | 30 de daño donde apuntas, radio de 3 m; el suelo arde 4 s y quema 10 por segundo |
 | Fuego | Lluvia de meteoros | Donde apuntas, 5 golpes en 4 s |
-| Agua | Bola de agua | Deja al enemigo un 40 % más lento durante 1,5 s |
 | Agua | Ola | Avanza unos 9 m con 5 m de ancho; se detiene en las paredes |
-| Agua | Diluvio | Donde apuntas, 5 golpes en 5 s; ralentiza un 40 % |
+| Agua | Géiser | 40 de daño donde apuntas, radio de 4 m; brota medio segundo después de lanzarlo |
+| Agua | Diluvio | Donde apuntas, 5 golpes en 5 s |
 | Tierra | Peñasco | Rueda unos 10 m y atraviesa a varios enemigos |
-| Tierra | Picos | 40 de daño alrededor del mago, radio de 4 m; los enemigos no pueden andar durante 2 s |
+| Tierra | Picos | 40 de daño alrededor del mago, radio de 4 m |
 | Tierra | Terremoto | Alrededor del mago, 4 golpes en 2,4 s |
 | Viento | Cuchilla | Vuela más rápido: 26 m por segundo, frente a 16 las demás |
 | Viento | Ráfaga | Cono de 5 m que golpea a todos los que tiene delante |
-| Viento | Tornado | 30 de daño donde apuntas, radio de 4 m; dura 3 s, arrastra a los enemigos al centro y no les deja andar |
+| Viento | Tornado | 30 de daño donde apuntas, radio de 4 m; 6 golpes en 3 s |
 | Viento | Huracán | Rodea al mago y se mueve con él, 5 golpes en 5 s; termina si el mago muere |
 
 Las habilidades que se lanzan donde apuntas llegan hasta 10 m del mago. Los hechizos no dañan a los compañeros.

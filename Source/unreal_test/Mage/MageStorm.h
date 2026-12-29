@@ -25,9 +25,6 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Server only, once per enemy and pulse */
-	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy, float PulseDamage);
-
 	/** Moves the pieces. Time is in pulses, so that something can land exactly on each one */
 	virtual void UpdatePieces(float Time) {}
 
@@ -76,7 +73,7 @@ protected:
 	virtual void UpdatePieces(float Time) override;
 };
 
-/** Water: rain that also slows */
+/** Water: rain */
 UCLASS()
 class AMageDeluge : public AMageStorm
 {
@@ -84,7 +81,6 @@ class AMageDeluge : public AMageStorm
 public:
 	AMageDeluge();
 protected:
-	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy, float PulseDamage) override;
 	virtual void UpdatePieces(float Time) override;
 };
 

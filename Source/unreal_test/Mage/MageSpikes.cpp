@@ -8,7 +8,7 @@ AMageSpikes::AMageSpikes()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	bReplicates = true;
-	InitialLifeSpan = RootDuration;
+	InitialLifeSpan = 0.8f;
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
@@ -45,7 +45,6 @@ void AMageSpikes::BeginPlay()
 		for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
 		{
 			MageCombat::ApplyDamage(Caster, Enemy, Damage);
-			MageCombat::ApplyRoot(Caster, Enemy, RootDuration);
 		}
 	}
 }
@@ -64,7 +63,7 @@ void AMageSpikes::UpdateVisuals()
 	const float Spread = Radius * FMath::Clamp(Time / 0.15f, 0.1f, 1.0f);
 	Ground->SetRelativeScale3D(FVector(Spread / 50.0f, Spread / 50.0f, 0.03f));
 
-	const float Height = FMath::Min3(Time / 0.15f, (RootDuration - Time) / 0.3f, 1.0f) * 100.0f - 60.0f;
+	const float Height = FMath::Min3(Time / 0.15f, (InitialLifeSpan - Time) / 0.3f, 1.0f) * 100.0f - 60.0f;
 	for (int32 Index = 0; Index < Rocks.Num(); ++Index)
 	{
 		const FVector Direction = FRotator(0.0f, Index * 30.0f, 0.0f).Vector();

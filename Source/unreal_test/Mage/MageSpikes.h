@@ -6,7 +6,7 @@
 
 class UStaticMeshComponent;
 
-/** Spikes that come out of the ground: damage once every enemy around and leave them unable to walk */
+/** Spikes that come out of the ground: damage once every enemy around. The rest of their life is only visual */
 UCLASS()
 class AMageSpikes : public AActor
 {
@@ -26,14 +26,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 400.0f;
 
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float RootDuration = 2.0f;
-
 	/** Cracked ground that spreads up to the radius */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Ground;
 
-	/** Stay up as long as the enemies are held */
+	/** Come out and sink again */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TArray<TObjectPtr<UStaticMeshComponent>> Rocks;
 

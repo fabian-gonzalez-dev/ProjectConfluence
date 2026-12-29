@@ -6,7 +6,7 @@
 
 class UStaticMeshComponent;
 
-/** Stays in place, dragging the enemies around it to its center while damaging them */
+/** Stays in place and damages several times the enemies inside */
 UCLASS()
 class AMageTornado : public AActor
 {
@@ -26,9 +26,6 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 400.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float PullSpeed = 500.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float DamageInterval = 0.5f;

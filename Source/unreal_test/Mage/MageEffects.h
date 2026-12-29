@@ -34,13 +34,6 @@ public:
 	UMageSlowEffect();
 };
 
-/** Prevents walking. Apart from the slow, so that neither replaces the other */
-UCLASS()
-class UMageRootEffect : public UMageSlowEffect
-{
-	GENERATED_BODY()
-};
-
 /** Ignores harmful effects while it lasts */
 UCLASS()
 class UMageInvulnerableEffect : public UGameplayEffect
@@ -66,16 +59,11 @@ namespace MageCombat
 	void ApplyBurn(AMageCharacterBase* Source, AMageCharacterBase* Target, float DamagePerSecond, float Duration);
 	void ApplySlow(AMageCharacterBase* Source, AMageCharacterBase* Target, float SpeedMultiplier, float Duration);
 
-	void ApplyRoot(AMageCharacterBase* Source, AMageCharacterBase* Target, float Duration);
-
 	/** Throws the target about 4 meters in a horizontal direction. The same for every strong attack */
 	void Knockback(AMageCharacterBase* Target, const FVector& Direction);
 
 	/** Throws the target with the given velocity */
 	void Push(AMageCharacterBase* Target, const FVector& Velocity);
-
-	/** Drags the target horizontally towards a point, without going past it. Slides along walls and other characters */
-	void Pull(AMageCharacterBase* Target, const FVector& Center, float Distance);
 
 	/** Living enemies of the caster within a horizontal radius. Empty if the caster is gone */
 	TArray<AMageCharacterBase*> FindEnemies(const AMageCharacterBase* Caster, const FVector& Center, float Radius);

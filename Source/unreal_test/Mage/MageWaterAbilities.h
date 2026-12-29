@@ -5,24 +5,16 @@
 #include "MageProjectile.h"
 #include "MageWaterAbilities.generated.h"
 
-/** Water projectile: also slows the enemy it hits */
+/** Water projectile */
 UCLASS()
 class AMageWaterBall : public AMageProjectile
 {
 	GENERATED_BODY()
 public:
 	AMageWaterBall();
-protected:
-	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy) override;
-
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float SlowMultiplier = 0.6f;
-
-	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float SlowDuration = 1.5f;
 };
 
-/** A water ball that slows */
+/** Throws a water ball */
 UCLASS()
 class UMageWaterBallAbility : public UMageBasicAbility
 {
@@ -36,6 +28,17 @@ UCLASS()
 class UMageWaveAbility : public UMageStrongAbility
 {
 	GENERATED_BODY()
+protected:
+	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
+};
+
+/** A geyser at the aimed point, which bursts after a moment */
+UCLASS()
+class UMageGeyserAbility : public UMageAreaAbility
+{
+	GENERATED_BODY()
+public:
+	UMageGeyserAbility();
 protected:
 	virtual void ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint) override;
 };
