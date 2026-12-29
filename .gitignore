@@ -7,3 +7,4 @@ DerivedDataCache/
 *.slnx
 .idea/
 .vscode/
+Docs/.obsidian/workspace*.json
