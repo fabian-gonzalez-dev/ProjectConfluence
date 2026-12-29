@@ -174,6 +174,7 @@ void AMageCharacter::CreateInput()
 	FireAction = NewObject<UInputAction>(this);
 	WaterAction = NewObject<UInputAction>(this);
 	EarthAction = NewObject<UInputAction>(this);
+	WindAction = NewObject<UInputAction>(this);
 
 	// X is right and Y is forward
 	auto MapMove = [this](const FKey& Key, bool bForwardAxis, bool bNegative)
@@ -199,6 +200,7 @@ void AMageCharacter::CreateInput()
 	InputMapping->MapKey(FireAction, EKeys::One);
 	InputMapping->MapKey(WaterAction, EKeys::Two);
 	InputMapping->MapKey(EarthAction, EKeys::Three);
+	InputMapping->MapKey(WindAction, EKeys::Four);
 }
 
 void AMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -224,6 +226,7 @@ void AMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	Input->BindAction(FireAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Fire);
 	Input->BindAction(WaterAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Water);
 	Input->BindAction(EarthAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Earth);
+	Input->BindAction(WindAction, ETriggerEvent::Started, this, &AMageCharacter::OnSelectClass, EMageClass::Wind);
 }
 
 void AMageCharacter::OnMove(const FInputActionValue& Value)

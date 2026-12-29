@@ -124,11 +124,33 @@ void MageCombat::ApplySlow(AMageCharacterBase* Source, AMageCharacterBase* Targe
 		SpeedMultiplier, Duration, MageTags::State_Slowed);
 }
 
+void MageCombat::ApplyRoot(AMageCharacterBase* Source, AMageCharacterBase* Target, float Duration)
+{
+	ApplyEffect(Source, Target, UMageRootEffect::StaticClass(), MageTags::Data_SpeedMultiplier, 0.0f, Duration);
+}
+
 void MageCombat::Push(AMageCharacterBase* Target, const FVector& Velocity)
 {
 	if (CanBeHarmed(Target))
 	{
 		Target->LaunchCharacter(Velocity, true, true);
+	}
+}
+
+void MageCombat::Pull(AMageCharacterBase* Target, const FVector& Center, float Distance)
+{
+	if (CanBeHarmed(Target))
+	{
+		const FVector Offset = Center - Target->GetActorLocation();
+		const FVector Move = FVector(Offset.X, Offset.Y, 0.0f).GetClampedToMaxSize(Distance);
+
+		FHitResult Hit;
+		Target->AddActorWorldOffset(Move, true, &Hit);
+		if (Hit.bBlockingHit)
+		{
+			const FVector Slide = FVector::VectorPlaneProject(Move * (1.0f - Hit.Time), Hit.Normal.GetSafeNormal2D());
+			Target->AddActorWorldOffset(FVector(Slide.X, Slide.Y, 0.0f), true);
+		}
 	}
 }
 

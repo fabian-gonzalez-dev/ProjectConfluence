@@ -13,7 +13,7 @@ class USpringArmComponent;
 struct FInputActionValue;
 
 /** The player's mage: WASD to move, mouse to aim, left click for the basic ability right click for the special and wheel to zoom.
- *  Keys 1 to 3 change the class, as a testing aid until there is a real way to choose it */
+ *  Keys 1 to 4 change the class, as a testing aid until there is a real way to choose it */
 UCLASS()
 class AMageCharacter : public AMageCharacterBase
 {
@@ -91,4 +91,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> EarthAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> WindAction;
 };

@@ -40,6 +40,13 @@ FTransform UMageAbility::GetLaunchTransform(const AMageCharacterBase* Caster, co
 	return FTransform(Direction.Rotation(), Caster->GetActorLocation() + Direction * 60.0f - FVector(0.0f, 0.0f, 40.0f));
 }
 
+FVector UMageAbility::FindFloor(const FVector& Point) const
+{
+	FHitResult Hit;
+	const FCollisionObjectQueryParams Floor(ECC_WorldStatic);
+	return GetWorld()->LineTraceSingleByObjectType(Hit, Point, Point - FVector(0.0f, 0.0f, 1000.0f), Floor) ? Hit.ImpactPoint : Point;
+}
+
 bool UMageAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {

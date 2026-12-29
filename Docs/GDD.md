@@ -36,6 +36,8 @@ Valores actuales en el prototipo (100 unidades = 1 metro):
 | Agua | Chorro (básica) | El de todas | El de todas | Enemigo un 40 % más lento durante 1,5 s |
 | Agua | Ola | 15 | 5 s | Avanza unos 9 m con 5 m de ancho y empuja; se detiene en las paredes |
 | Tierra | Terremoto | 40 | 5 s | Radio de 4 m alrededor del mago |
+| Viento | Cuchilla (básica) | El de todas | El de todas | Vuela más rápido: 26 m por segundo, frente a 16 las demás |
+| Viento | Tornado | 30 en total | 5 s | Radio de 4 m, hasta a 10 m del mago; dura 3 s y arrastra a los enemigos al centro, sin dejarles andar |
 
 Los hechizos no dañan a los compañeros.
 
@@ -85,7 +87,7 @@ Controles:
 | Clic izquierdo | Ataque básico |
 | Clic derecho | Especial |
 | Rueda | Zoom |
-| 1, 2, 3 | Cambiar a fuego, agua o tierra (provisional, solo para probar) |
+| 1, 2, 3, 4 | Cambiar a fuego, agua, tierra o viento (provisional, solo para probar) |
 
 Cambiar de clase no reinicia los enfriamientos, y la clase se conserva al morir.
 

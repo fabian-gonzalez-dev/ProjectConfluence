@@ -12,7 +12,8 @@ enum class EMageClass : uint8
 {
 	Fire,
 	Water,
-	Earth
+	Earth,
+	Wind
 };
 
 struct FMageClassInfo

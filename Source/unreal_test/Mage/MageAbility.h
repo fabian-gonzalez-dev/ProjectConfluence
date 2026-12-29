@@ -46,6 +46,9 @@ protected:
 	/** Where something thrown towards the aimed point starts, facing it horizontally */
 	static FTransform GetLaunchTransform(const AMageCharacterBase* Caster, const FVector& AimPoint);
 
+	/** Floor below a point, or the point itself if there is none */
+	FVector FindFloor(const FVector& Point) const;
+
 	UPROPERTY(EditDefaultsOnly, Category="Mage", meta=(ClampMin="0"))
 	float Cooldown = 1.0f;
 

@@ -20,16 +20,7 @@ UMageFireExplosionAbility::UMageFireExplosionAbility()
 
 void UMageFireExplosionAbility::ExecuteOnServer(AMageCharacterBase* Caster, const FVector& AimPoint)
 {
-	// Drop the aimed point to the floor
-	FVector Location = AimPoint;
-	FHitResult Hit;
-	const FCollisionObjectQueryParams Floor(ECC_WorldStatic);
-	if (GetWorld()->LineTraceSingleByObjectType(Hit, AimPoint, AimPoint - FVector(0.0f, 0.0f, 1000.0f), Floor))
-	{
-		Location = Hit.ImpactPoint;
-	}
-
-	const FTransform Transform(Location);
+	const FTransform Transform(FindFloor(AimPoint));
 	AMageFireZone* Zone = GetWorld()->SpawnActorDeferred<AMageFireZone>(AMageFireZone::StaticClass(), Transform,
 		Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	Zone->ExplosionDamage = Damage;

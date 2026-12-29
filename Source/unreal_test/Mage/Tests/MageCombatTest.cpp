@@ -24,8 +24,10 @@
 #include "MageQuake.h"
 #include "MageSlime.h"
 #include "MageTags.h"
+#include "MageTornado.h"
 #include "MageWaterAbilities.h"
 #include "MageWave.h"
+#include "MageWindAbilities.h"
 #include "UObject/UObjectIterator.h"
 
 namespace
@@ -243,6 +245,56 @@ bool FMageEarthTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageWindTest, "Mage.Wind", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageWindTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageCharacter* Ally = Test.Spawn<AMageCharacter>(FVector(600.0f, -250.0f, 0.0f));
+	AMageSlime* Target = Test.Spawn<AMageSlime>(FVector(700.0f, 0.0f, 0.0f));
+	AMageSlime* Side = Test.Spawn<AMageSlime>(FVector(600.0f, 350.0f, 0.0f));
+	AMageSlime* Far = Test.Spawn<AMageSlime>(FVector(600.0f, 700.0f, 0.0f));
+	// The ally stands between this one and the center
+	AMageSlime* Blocked = Test.Spawn<AMageSlime>(FVector(590.0f, -345.0f, 0.0f));
+	Blocked->SetActorTickEnabled(false);
+	// The side one keeps walking towards the players, and the tornado must beat it
+	Target->SetActorTickEnabled(false);
+	Far->SetActorTickEnabled(false);
+	// Test characters fly, and by default that is much faster than walking
+	Side->GetCharacterMovement()->MaxFlySpeed = Side->GetCharacterMovement()->MaxWalkSpeed;
+
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->MageClass = EMageClass::Wind;
+	Player->Possess(Mage);
+
+	// The other projectiles need 0.35 seconds to get there
+	TestTrue(TEXT("Blade cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
+	Test.Advance(0.3f);
+	TestEqual(TEXT("Fast blade"), Target->GetAttributes()->GetHealth(), 40.0f);
+
+	// Without a cursor it is cast 600 units ahead
+	TestTrue(TEXT("Tornado cast"), Mage->ActivateSlot(EMageAbilitySlot::Special));
+	Test.Advance(0.1f);
+	TestEqual(TEXT("Cannot walk inside"), Side->GetCharacterMovement()->MaxWalkSpeed, 0.0f);
+	Test.Advance(2.7f);
+	const FVector Center(600.0f, 0.0f, 0.0f);
+	for (const AMageSlime* Each : {Target, Side})
+	{
+		const double Distance = FVector::Dist2D(Each->GetActorLocation(), Center);
+		TestTrue(FString::Printf(TEXT("Gathered at the center (distance %.0f)"), Distance), Distance < 100.0);
+	}
+	const double BlockedDistance = FVector::Dist2D(Blocked->GetActorLocation(), Center);
+	TestTrue(FString::Printf(TEXT("Goes around the ally (distance %.0f)"), BlockedDistance), BlockedDistance < 150.0);
+	Test.Advance(0.6f);
+	TestEqual(TEXT("Walks again"), Side->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
+	TestEqual(TEXT("Tornado gone"), Test.Count<AMageTornado>(), 0);
+	TestEqual(TEXT("Total damage"), Side->GetAttributes()->GetHealth(), 30.0f);
+	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
+	TestEqual(TEXT("Ally not dragged"), Ally->GetActorLocation().Y, -250.0);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageInvulnerableTest, "Mage.Invulnerable", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageInvulnerableTest::RunTest(const FString& Parameters)
 {
@@ -357,6 +409,14 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Earth basic"), Test.Count<AMageRock>(), 1);
 	Hold(EKeys::RightMouseButton);
 	TestEqual(TEXT("Earth special"), Test.Count<AMageQuake>(), 1);
+
+	Test.Advance(5.0f);
+	Hold(EKeys::Four);
+	TestTrue(TEXT("Key 4 changes to wind"), Mage->GetMageClass() == EMageClass::Wind);
+	Hold(EKeys::LeftMouseButton);
+	TestEqual(TEXT("Wind basic"), Test.Count<AMageWindBlade>(), 1);
+	Hold(EKeys::RightMouseButton);
+	TestEqual(TEXT("Wind special"), Test.Count<AMageTornado>(), 1);
 
 	TestEqual(TEXT("One step up zooms in"), Scroll(1.0f, 1), 980);
 	TestEqual(TEXT("One step down zooms out"), Scroll(-1.0f, 1), 1100);
