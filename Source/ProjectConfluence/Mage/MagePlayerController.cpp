@@ -3,9 +3,12 @@
 #include "Kismet/GameplayStatics.h"
 #include "MageAltar.h"
 #include "MageCharacter.h"
+#include "EngineUtils.h"
 #include "MageHUD.h"
+#include "MageHuntingZone.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
+#include "MagePortal.h"
 #include "MageResourceNode.h"
 #include "MageSaveGame.h"
 #include "MageStation.h"
@@ -20,13 +23,14 @@ namespace
 		return Current == Seen || Current.StacksWith(Seen);
 	}
 
-	/** Whether someone is close enough to use a station, the altar or a place to gather */
+	/** Whether someone is close enough to use a station, the altar, a portal or a place to gather */
 	bool IsInReachOf(const AActor* Place, const AActor* Player)
 	{
 		const AMageStation* Station = Cast<AMageStation>(Place);
 		const AMageAltar* Altar = Cast<AMageAltar>(Place);
 		const AMageResourceNode* Node = Cast<AMageResourceNode>(Place);
-		return (Station && Station->IsInReach(Player)) || (Node && Node->IsInReach(Player)) || (Altar && Altar->IsInReach(Player));
+		const AMagePortal* Portal = Cast<AMagePortal>(Place);
+		return (Portal && Portal->IsInReach(Player)) || (Station && Station->IsInReach(Player)) || (Node && Node->IsInReach(Player)) || (Altar && Altar->IsInReach(Player));
 	}
 }
 
@@ -289,6 +293,17 @@ void AMagePlayerController::Interact(AActor* Actor)
 	{
 		ServerGather(Node);
 	}
+	else if (AMagePortal* Portal = Cast<AMagePortal>(Actor))
+	{
+		if (Portal->HasChoice())
+		{
+			OpenTravel();
+		}
+		else
+		{
+			ServerUsePortal(Portal);
+		}
+	}
 	else if (!Station)
 	{
 		Body->UseAltar();
@@ -521,6 +536,80 @@ void AMagePlayerController::ServerGather_Implementation(AMageResourceNode* Node)
 		// It checks everything else
 		Body->StartGathering(Node);
 	}
+}
+
+void AMagePlayerController::OpenTravel()
+{
+	AMageHUD* HUD = GetHUD<AMageHUD>();
+	if (HUD && HUD->GetPanel() != EMagePanel::Travel)
+	{
+		HUD->TogglePanel(EMagePanel::Travel);
+	}
+}
+
+void AMagePlayerController::ServerTravelTo_Implementation(AMageHuntingZone* Zone)
+{
+	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (!State || !Body || !State->CanEnter(Zone))
+	{
+		return;
+	}
+
+	for (const AMagePortal* Portal : TActorRange<AMagePortal>(GetWorld()))
+	{
+		if (Portal->HasChoice() && Portal->IsInReach(Body))
+		{
+			Portal->Send(Body, Zone->Entrance);
+			return;
+		}
+	}
+}
+
+void AMagePlayerController::ServerUsePortal_Implementation(AMagePortal* Portal)
+{
+	AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (Portal && Body && Portal->IsInReach(Body))
+	{
+		Portal->Send(Body, Portal->Destination);
+	}
+}
+
+void AMagePlayerController::ReadyForTier(int32 Tier)
+{
+#if !UE_BUILD_SHIPPING
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	const AMageHuntingZone* Zone = AMageHuntingZone::Find(GetWorld(), Tier);
+	if (!HasAuthority() || !State || !Zone)
+	{
+		return;
+	}
+
+	while (State->GetMageLevel() < Zone->GetRequiredLevel())
+	{
+		State->AddExperience(AMagePlayerState::GetExperienceToNextLevel(State->GetMageLevel()), Zone->GetRequiredLevel());
+	}
+	for (int32 Index = 0; Index < MageItems::SlotCount && Tier > 1; ++Index)
+	{
+		FMageItem Item;
+		Item.Slot = static_cast<EMageItemSlot>(Index);
+		Item.Rarity = EMageRarity::Legendary;
+		Item.Level = 1;
+		Item.Tier = Tier - 1;
+		const FMageItem& Worn = State->GetEquipment()[Index];
+		if (Worn.IsPiece() && (Worn.Tier >= Tier || (Worn.Tier == Item.Tier && Worn.Rarity == Item.Rarity)))
+		{
+			continue;
+		}
+		// What was worn goes to the bag, in the space of the new one
+		const int32 Space = State->GetBag().IndexOfByPredicate([](const FMageItem& Each) { return Each.IsEmpty(); });
+		if (Space == INDEX_NONE || !State->AddItem(Item) || !State->MoveItem(EMageStorage::Bag, Space, EMageStorage::Equipment, Index))
+		{
+			ClientWarn(TEXT("The bag is full"));
+			return;
+		}
+	}
+#endif
 }
 
 void AMagePlayerController::ServerCook_Implementation(EMageFood Dish)

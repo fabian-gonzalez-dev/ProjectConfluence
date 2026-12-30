@@ -22,7 +22,9 @@
 #include "MageAttributeSet.h"
 #include "MageBat.h"
 #include "MageBeetle.h"
+#include "MageCave.h"
 #include "MageCharacter.h"
+#include "MageDesert.h"
 #include "MageEarthAbilities.h"
 #include "MageEffects.h"
 #include "MageFireZone.h"
@@ -49,15 +51,26 @@
 #include "MageSlime.h"
 #include "MageTags.h"
 #include "MageTornado.h"
+#include "MageTundra.h"
+#include "MageVolcano.h"
 #include "MageWaterAbilities.h"
 #include "MageWave.h"
 #include "MageWindAbilities.h"
 
 namespace
 {
+	/** While it exists, loot and fusions work like in the final game */
+	struct FNormalLoot
+	{
+		const bool bBefore = MageItems::IsEasyLoot();
+		FNormalLoot() { MageItems::SetEasyLoot(false); }
+		~FNormalLoot() { MageItems::SetEasyLoot(bBefore); }
+	};
+
 	/** Empty game world that is advanced by hand */
 	struct FTestWorld
 	{
+		FNormalLoot NormalLoot;
 		UWorld* World;
 
 		FTestWorld()
@@ -735,9 +748,194 @@ bool FMageZoneTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	TestEqual(TEXT("Bats appear"), Hunt.Count<AMageBat>(), 3);
-	TestEqual(TEXT("The goblin appears"), Hunt.Count<AMageGoblin>(), 1);
+	TestEqual(TEXT("No bats, they live in the cave"), Hunt.Count<AMageBat>(), 0);
+	TestEqual(TEXT("The goblins appear"), Hunt.Count<AMageGoblin>(), 2);
 	TestEqual(TEXT("The beetle appears"), Hunt.Count<AMageBeetle>(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageZonesTest, "Mage.Zones", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageZonesTest::RunTest(const FString& Parameters)
+{
+	// What lives in each one. Everything appears, dies, and gives the miniature of its boss
+	const TSubclassOf<AMageHuntingZone> Zones[] = { AMageHuntingZone::StaticClass(), AMageCaveZone::StaticClass(), AMageDesertZone::StaticClass(),
+		AMageTundraZone::StaticClass(), AMageVolcanoZone::StaticClass() };
+	TArray<EMagePetKind> Pets;
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Zones); ++Index)
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageHuntingZone* Zone = Test.World->SpawnActor<AMageHuntingZone>(Zones[Index], FVector::ZeroVector, FRotator::ZeroRotator);
+		const FString Name = Zone->GetZoneName() + TEXT(": ");
+		TestTrue(Name + TEXT("one tier and ten levels more than the one before"), Zone->Tier == Index + 1 && Zone->MaxLevel == (Index + 1) * 10);
+		TestTrue(Name + TEXT("is found by its tier"), AMageHuntingZone::Find(Test.World, Index + 1) == Zone);
+
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(-1000.0f, 0.0f);
+		int32 Expected = 1;
+		for (const FMageEnemySpawn& Spawn : Zone->Enemies) { Expected += Spawn.MaxAlive; }
+		for (const FMageEnemySpawn& Spawn : Zone->Animals) { Expected += Spawn.MaxAlive; }
+		for (int32 Step = 0; Step < 60 && Test.Count<AMageEnemy>() < Expected; ++Step)
+		{
+			MageCombat::ApplyInvulnerability(Mage, 2.0f);
+			Test.Advance(0.5f);
+			for (AMageEnemy* Enemy : TActorRange<AMageEnemy>(Test.World)) { Enemy->SetActorTickEnabled(false); }
+		}
+		TestEqual(Name + TEXT("everything appears"), Test.Count<AMageEnemy>(), Expected);
+		for (const AMageEnemy* Enemy : TActorRange<AMageEnemy>(Test.World))
+		{
+			const float Common = Enemy->GetClass()->GetDefaultObject<AMageEnemy>()->GetInitialHealth();
+			TestEqual(Name + Enemy->GetClass()->GetName() + TEXT(" has the life of its tier"), Enemy->GetAttributes()->GetMaxHealth(), Common * (1.0f + 0.5f * Index));
+			TestTrue(Name + TEXT("of its tier"), Enemy->Tier == Index + 1 && Enemy->MaxPlayerLevel == Zone->MaxLevel);
+		}
+		const AMageEnemy* Boss = Zone->Boss.GetDefaultObject();
+		TestFalse(Name + TEXT("the boss has a name"), Boss->GetBossName().IsEmpty());
+		TestTrue(Name + TEXT("its pet is itself"), MagePets::GetMonster(Boss->GetPet()) == Zone->Boss);
+		TestFalse(Name + TEXT("and is not that of another"), Pets.Contains(Boss->GetPet()));
+		Pets.Add(Boss->GetPet());
+	}
+	TestEqual(TEXT("There is one for each skin, besides the first"), Pets.Num(), MagePets::KindCount - 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageMonstersTest, "Mage.Monsters", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageMonstersTest::RunTest(const FString& Parameters)
+{
+	// Every one of them manages to hurt a player that stays still
+	const TSubclassOf<AMageEnemy> Kinds[] = { AMageSpider::StaticClass(), AMageScorpion::StaticClass(), AMageMummy::StaticClass(), AMageWolf::StaticClass(),
+		AMageFrostShaman::StaticClass(), AMageIceGolem::StaticClass(), AMageMagmaSlime::StaticClass(), AMageImp::StaticClass(), AMageMagmaGolem::StaticClass(),
+		AMageSpiderQueen::StaticClass(), AMageEmperorScorpion::StaticClass(), AMageFrostGiant::StaticClass(), AMageMagmaLord::StaticClass() };
+	for (const TSubclassOf<AMageEnemy>& Kind : Kinds)
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageEnemy* Enemy = Test.World->SpawnActor<AMageEnemy>(Kind, FVector(600.0f, 0.0f, Kind.GetDefaultObject()->GetSimpleCollisionHalfHeight() + 3.0f), FRotator::ZeroRotator);
+		if (!TestNotNull(Kind->GetName() + TEXT(" appears"), Enemy))
+		{
+			continue;
+		}
+		bool bHurt = false;
+		for (int32 Step = 0; Step < 80 && !bHurt; ++Step)
+		{
+			Test.Advance(0.1f);
+			bHurt = Mage->GetAttributes()->GetHealth() < 100.0f;
+		}
+		TestTrue(Kind->GetName() + TEXT(" hurts"), bHurt);
+	}
+
+	// Frost slows and venom goes on
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	Test.SpawnWalking<AMageScorpion>(120.0f, 0.0f);
+	Test.Advance(0.5f);
+	TestTrue(TEXT("The sting goes on hurting"), Mage->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Burning));
+
+	FTestWorld Snow;
+	Snow.AddFloor();
+	Mage = Snow.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	Snow.SpawnWalking<AMageFrostShaman>(600.0f, 0.0f);
+	bool bSlowed = false;
+	for (int32 Step = 0; Step < 40 && !bSlowed; ++Step)
+	{
+		Snow.Advance(0.1f);
+		bSlowed = Mage->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Slowed);
+	}
+	TestTrue(TEXT("Frost slows"), bSlowed);
+
+	// A higher tier hits harder and teaches more
+	FTestWorld Strong;
+	Mage = Strong.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageSlime* Slime = Strong.Spawn<AMageSlime>(FVector(110.0f, 0.0f, 0.0f));
+	Slime->JoinZone(3, 30);
+	Strong.Advance(0.5f);
+	TestEqual(TEXT("80 % more damage in the third tier"), Mage->GetAttributes()->GetHealth(), 82.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageTravelTest, "Mage.Travel", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageTravelTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMagePortal* City = Test.World->SpawnActor<AMagePortal>(FVector(300.0f, 0.0f, 0.0f), FRotator(0.0f, 180.0f, 0.0f));
+	AMageHuntingZone* Zones[2];
+	AMagePortal* Entrances[2];
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		const FVector Place(3500.0f, Index == 0 ? -3000.0f : 3000.0f, 0.0f);
+		Entrances[Index] = Test.World->SpawnActor<AMagePortal>(Place, FRotator::ZeroRotator);
+		Entrances[Index]->Destination = City;
+		Zones[Index] = Test.World->SpawnActor<AMageHuntingZone>(Index == 0 ? AMageHuntingZone::StaticClass() : AMageCaveZone::StaticClass(), Place, FRotator::ZeroRotator);
+		Zones[Index]->Extent = FVector(1000.0f, 1000.0f, 500.0f);
+		Zones[Index]->Entrance = Entrances[Index];
+	}
+
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(-800.0f, 0.0f);
+	const FVector Start = Mage->GetActorLocation();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+	Player->ClientSetHUD_Implementation(AMageHUD::StaticClass());
+	AMageHUD* HUD = Player->GetHUD<AMageHUD>();
+	const auto IsIn = [&](int32 Index) { return Zones[Index]->Contains(Mage->GetActorLocation()); };
+
+	Player->ServerTravelTo_Implementation(Zones[0]);
+	TestFalse(TEXT("Not from far away"), IsIn(0));
+	Player->Interact(City);
+	Test.Advance(4.0f);
+	TestTrue(TEXT("Walks to the portal and asks where to go"), City->IsInReach(Mage) && HUD->GetPanel() == EMagePanel::Travel);
+	HUD->ClosePanel();
+	Mage->SetActorLocation(FVector(300.0f, 0.0f, Start.Z));
+	Test.Advance(0.1f);
+	TestTrue(TEXT("Walking into it asks too, and does not travel"), HUD->GetPanel() == EMagePanel::Travel && !IsIn(0) && !IsIn(1));
+
+	Player->ServerTravelTo_Implementation(Zones[1]);
+	TestFalse(TEXT("The second one is closed at first"), IsIn(1));
+	Player->ServerTravelTo_Implementation(Zones[0]);
+	TestTrue(TEXT("The first one is always open"), IsIn(0));
+	Player->ServerUsePortal_Implementation(Entrances[0]);
+	TestTrue(TEXT("Its portal goes back with a click"), City->IsInReach(Mage));
+
+	// Everything legendary of the first tier, but without the level
+	const auto Wear = [State](EMageItemSlot Slot, EMageRarity Rarity, int32 Tier)
+	{
+		FMageItem Item;
+		Item.Slot = Slot;
+		Item.Rarity = Rarity;
+		Item.Tier = Tier;
+		Item.Level = 1;
+		State->AddItem(Item);
+		State->MoveItem(EMageStorage::Bag, State->GetBag().IndexOfByKey(Item), EMageStorage::Equipment);
+	};
+	for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
+	{
+		Wear(static_cast<EMageItemSlot>(Index), EMageRarity::Legendary, 1);
+	}
+	TestFalse(TEXT("The level is needed"), State->CanEnter(Zones[1]));
+	State->AddExperience(100000, 10);
+	TestTrue(TEXT("With both it opens"), State->CanEnter(Zones[1]));
+	Wear(EMageItemSlot::Hat, EMageRarity::Epic, 1);
+	TestTrue(TEXT("One epic piece closes it"), !State->CanEnter(Zones[1]) && State->CountPiecesFor(2) == MageItems::SlotCount - 1);
+	Wear(EMageItemSlot::Hat, EMageRarity::Common, 2);
+	TestTrue(TEXT("One of the new tier does not"), State->CanEnter(Zones[1]));
+	Player->ServerTravelTo_Implementation(Zones[1]);
+	TestTrue(TEXT("Travels to the second one"), IsIn(1));
+
+	// The testing aids
+	MageItems::SetEasyLoot(true);
+	TestTrue(TEXT("Easy: everything drops, and from rare up"), MageItems::RollRarity(0.999f, 1.0f) == EMageRarity::Rare && MageItems::RollRarity(0.1f, 1.0f) == EMageRarity::Legendary);
+	TestTrue(TEXT("Easy: except what gives nothing"), MageItems::RollRarity(0.0f, 0.0f) == EMageRarity::Count);
+	TestEqual(TEXT("Easy: fusions never fail"), MageItems::GetFusionChance(EMageRarity::Epic, 1), 1.0f);
+	TestEqual(TEXT("Easy: but legendary is still the highest"), MageItems::GetFusionChance(EMageRarity::Legendary, 1), 0.0f);
+	MageItems::SetEasyLoot(false);
+
+	AMagePlayerState* Newcomer = Test.World->SpawnActor<AMagePlayerState>();
+	Player->PlayerState = Newcomer;
+	Player->ReadyForTier(2);
+	TestTrue(TEXT("ReadyForTier gives what is needed"), Newcomer->CanEnter(Zones[1]) && Newcomer->GetMageLevel() == 10);
 	return true;
 }
 
@@ -1104,6 +1302,7 @@ bool FMageStatsTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageLootTest, "Mage.Loot", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageLootTest::RunTest(const FString& Parameters)
 {
+	const FNormalLoot NormalLoot;
 	// Rarer means less likely, and common monsters only drop the two worst
 	int32 Found[static_cast<int32>(EMageRarity::Count) + 1] = {};
 	for (int32 Step = 0; Step < 10000; ++Step)
@@ -1183,6 +1382,7 @@ bool FMageLootTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageFusionTest, "Mage.Fusion", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageFusionTest::RunTest(const FString& Parameters)
 {
+	const FNormalLoot NormalLoot;
 	// The rarer, the harder, and crafting levels help
 	for (int32 Rarity = 0; Rarity < 3; ++Rarity)
 	{

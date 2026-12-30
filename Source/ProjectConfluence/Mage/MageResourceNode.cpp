@@ -12,13 +12,6 @@
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
 
-namespace
-{
-	const TCHAR* Sphere = TEXT("/Engine/BasicShapes/Sphere");
-	const TCHAR* Cylinder = TEXT("/Engine/BasicShapes/Cylinder");
-	const TCHAR* Cone = TEXT("/Engine/BasicShapes/Cone");
-}
-
 AMageResourceNode::AMageResourceNode()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -129,11 +122,11 @@ AMageOreVein::AMageOreVein()
 	Resource = EMageResource::Ore;
 
 	const FLinearColor Copper(0.9f, 0.3f, 0.08f);
-	AddPart(TEXT("Rock"), Sphere, FVector(0.0f, 0.0f, 25.0f), FVector(1.4f, 1.2f, 1.0f), FLinearColor(0.16f, 0.16f, 0.19f))->SetCollisionProfileName(TEXT("BlockAll"));
-	AddPart(TEXT("Crystal0"), Cone, FVector(-5.0f, 5.0f, 90.0f), FVector(0.35f, 0.35f, 0.7f), Copper);
-	AddPart(TEXT("Crystal1"), Cone, FVector(-40.0f, -25.0f, 70.0f), FVector(0.28f, 0.28f, 0.55f), Copper, FRotator(35.0f, 0.0f, -25.0f));
-	AddPart(TEXT("Crystal2"), Cone, FVector(-30.0f, 40.0f, 62.0f), FVector(0.25f, 0.25f, 0.5f), Copper, FRotator(25.0f, 0.0f, 40.0f));
-	AddPart(TEXT("Crystal3"), Cone, FVector(40.0f, -15.0f, 70.0f), FVector(0.28f, 0.28f, 0.5f), Copper, FRotator(-35.0f, 0.0f, -15.0f));
+	AddPart(TEXT("Rock"), MageVisuals::Sphere, FVector(0.0f, 0.0f, 25.0f), FVector(1.4f, 1.2f, 1.0f), FLinearColor(0.16f, 0.16f, 0.19f))->SetCollisionProfileName(TEXT("BlockAll"));
+	AddPart(TEXT("Crystal0"), MageVisuals::Cone, FVector(-5.0f, 5.0f, 90.0f), FVector(0.35f, 0.35f, 0.7f), Copper);
+	AddPart(TEXT("Crystal1"), MageVisuals::Cone, FVector(-40.0f, -25.0f, 70.0f), FVector(0.28f, 0.28f, 0.55f), Copper, FRotator(35.0f, 0.0f, -25.0f));
+	AddPart(TEXT("Crystal2"), MageVisuals::Cone, FVector(-30.0f, 40.0f, 62.0f), FVector(0.25f, 0.25f, 0.5f), Copper, FRotator(25.0f, 0.0f, 40.0f));
+	AddPart(TEXT("Crystal3"), MageVisuals::Cone, FVector(40.0f, -15.0f, 70.0f), FVector(0.28f, 0.28f, 0.5f), Copper, FRotator(-35.0f, 0.0f, -15.0f));
 }
 
 AMageTree::AMageTree()
@@ -143,10 +136,10 @@ AMageTree::AMageTree()
 
 	const FLinearColor Bark(0.55f, 0.35f, 0.18f);
 	const FLinearColor Leaves(0.55f, 0.6f, 0.08f);
-	AddPart(TEXT("Stump"), Cylinder, FVector(0.0f, 0.0f, 20.0f), FVector(0.7f, 0.7f, 0.4f), Bark)->SetCollisionProfileName(TEXT("BlockAll"));
-	AddPart(TEXT("Trunk"), Cylinder, FVector(0.0f, 0.0f, 100.0f), FVector(0.5f, 0.5f, 1.6f), Bark);
-	AddPart(TEXT("Leaves0"), Cone, FVector(0.0f, 0.0f, 220.0f), FVector(2.2f, 2.2f, 1.6f), Leaves);
-	AddPart(TEXT("Leaves1"), Cone, FVector(0.0f, 0.0f, 300.0f), FVector(1.6f, 1.6f, 1.4f), Leaves);
+	AddPart(TEXT("Stump"), MageVisuals::Cylinder, FVector(0.0f, 0.0f, 20.0f), FVector(0.7f, 0.7f, 0.4f), Bark)->SetCollisionProfileName(TEXT("BlockAll"));
+	AddPart(TEXT("Trunk"), MageVisuals::Cylinder, FVector(0.0f, 0.0f, 100.0f), FVector(0.5f, 0.5f, 1.6f), Bark);
+	AddPart(TEXT("Leaves0"), MageVisuals::Cone, FVector(0.0f, 0.0f, 220.0f), FVector(2.2f, 2.2f, 1.6f), Leaves);
+	AddPart(TEXT("Leaves1"), MageVisuals::Cone, FVector(0.0f, 0.0f, 300.0f), FVector(1.6f, 1.6f, 1.4f), Leaves);
 }
 
 AMageFiberPlant::AMageFiberPlant()
@@ -154,12 +147,12 @@ AMageFiberPlant::AMageFiberPlant()
 	Label = TEXT("Fiber Plant");
 	Resource = EMageResource::Fiber;
 
-	AddPart(TEXT("Grass"), Cylinder, FVector(0.0f, 0.0f, 3.0f), FVector(0.9f, 0.9f, 0.06f), FLinearColor(0.12f, 0.3f, 0.05f));
+	AddPart(TEXT("Grass"), MageVisuals::Cylinder, FVector(0.0f, 0.0f, 3.0f), FVector(0.9f, 0.9f, 0.06f), FLinearColor(0.12f, 0.3f, 0.05f));
 	for (int32 Index = 0; Index < 5; ++Index)
 	{
 		const FVector Out = FRotator(0.0f, 72.0f * Index, 0.0f).Vector() * 26.0f;
-		AddPart(*FString::Printf(TEXT("Stem%d"), Index), Cylinder, Out + FVector(0.0f, 0.0f, 40.0f), FVector(0.05f, 0.05f, 0.8f), FLinearColor(0.3f, 0.6f, 0.1f));
-		AddPart(*FString::Printf(TEXT("Tuft%d"), Index), Sphere, Out + FVector(0.0f, 0.0f, 85.0f), FVector(0.24f, 0.24f, 0.3f), FLinearColor(0.95f, 0.95f, 0.85f));
+		AddPart(*FString::Printf(TEXT("Stem%d"), Index), MageVisuals::Cylinder, Out + FVector(0.0f, 0.0f, 40.0f), FVector(0.05f, 0.05f, 0.8f), FLinearColor(0.3f, 0.6f, 0.1f));
+		AddPart(*FString::Printf(TEXT("Tuft%d"), Index), MageVisuals::Sphere, Out + FVector(0.0f, 0.0f, 85.0f), FVector(0.24f, 0.24f, 0.3f), FLinearColor(0.95f, 0.95f, 0.85f));
 	}
 }
 
@@ -171,7 +164,7 @@ AMageCarcass::AMageCarcass()
 	// Longer than it lasts
 	RegrowTime = 1000.0f;
 
-	static const ConstructorHelpers::FObjectFinder<UStaticMesh> Leg(Cylinder);
+	static const ConstructorHelpers::FObjectFinder<UStaticMesh> Leg(MageVisuals::Cylinder);
 	LegShape = Leg.Object;
 }
 

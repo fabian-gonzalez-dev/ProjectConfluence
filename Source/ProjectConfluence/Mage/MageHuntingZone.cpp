@@ -1,9 +1,10 @@
 #include "MageHuntingZone.h"
 #include "Components/BoxComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "MageAnimals.h"
-#include "MageBat.h"
 #include "MageBeetle.h"
 #include "MageCharacter.h"
 #include "MageGoblin.h"
@@ -15,13 +16,20 @@
 
 AMageHuntingZone::AMageHuntingZone()
 {
+	PrimaryActorTick.bCanEverTick = true;
+
 	Box = CreateDefaultSubobject<UBoxComponent>(TEXT("Box"));
 	Box->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	RootComponent = Box;
 
-	Enemies.Add({ AMageSlime::StaticClass(), 2, 1 });
-	Enemies.Add({ AMageBat::StaticClass(), 3, 3 });
-	Enemies.Add({ AMageGoblin::StaticClass(), 1, 1 });
+	// Would reach the whole world, so it is only on while the player is inside
+	Ambience = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Ambience"));
+	Ambience->SetupAttachment(Box);
+	Ambience->bUnbound = true;
+	Ambience->bEnabled = false;
+
+	Enemies.Add({ AMageSlime::StaticClass(), 4, 1 });
+	Enemies.Add({ AMageGoblin::StaticClass(), 2, 1 });
 	Enemies.Add({ AMageBeetle::StaticClass(), 1, 1 });
 	Animals.Add({ AMageChicken::StaticClass(), 3, 1 });
 	Animals.Add({ AMagePig::StaticClass(), 2, 1 });
@@ -42,11 +50,38 @@ void AMageHuntingZone::BeginPlay()
 {
 	Super::BeginPlay();
 
+	FPostProcessSettings& Look = Ambience->Settings;
+	Look.bOverride_AutoExposureBias = true;
+	Look.AutoExposureBias = Exposure;
+	Look.bOverride_ColorGain = true;
+	Look.ColorGain = FVector4(Tint.R, Tint.G, Tint.B, 1.0);
+
 	if (HasAuthority())
 	{
 		FTimerHandle Timer;
 		GetWorldTimerManager().SetTimer(Timer, this, &AMageHuntingZone::SpawnMissingEnemies, SpawnInterval, true);
 	}
+}
+
+void AMageHuntingZone::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const APlayerController* Local = GetWorld()->GetFirstPlayerController();
+	const APawn* Body = Local && Local->IsLocalController() ? Local->GetPawn() : nullptr;
+	Ambience->bEnabled = Body && Contains(Body->GetActorLocation()) && (Exposure != 0.0f || Tint != FLinearColor::White);
+}
+
+AMageHuntingZone* AMageHuntingZone::Find(const UWorld* World, int32 Tier)
+{
+	for (AMageHuntingZone* Zone : TActorRange<AMageHuntingZone>(World))
+	{
+		if (Zone->Tier == Tier)
+		{
+			return Zone;
+		}
+	}
+	return nullptr;
 }
 
 bool AMageHuntingZone::Contains(const FVector& Location) const
@@ -113,8 +148,7 @@ AMageEnemy* AMageHuntingZone::SpawnEnemy(TSubclassOf<AMageEnemy> Enemy, const FV
 	AMageEnemy* New = GetWorld()->SpawnActor<AMageEnemy>(Enemy, Floor + FVector(0.0f, 0.0f, HalfHeight + 5.0f), FRotator::ZeroRotator, Params);
 	if (New)
 	{
-		New->MaxPlayerLevel = MaxLevel;
-		New->Tier = Tier;
+		New->JoinZone(Tier, MaxLevel);
 	}
 	return New;
 }

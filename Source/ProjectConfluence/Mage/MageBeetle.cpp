@@ -78,7 +78,7 @@ void AMageBeetle::UpdateBehavior(AMageCharacter* Target)
 			if (Player->IsAlive() && IsTouching(Player))
 			{
 				bHit = true;
-				MageCombat::ApplyDamage(this, Player, AttackDamage);
+				MageCombat::ApplyDamage(this, Player, AttackDamage * DamageScale);
 				MageCombat::Push(Player, ChargeDirection * 700.0f + FVector(0.0f, 0.0f, 250.0f));
 			}
 		}

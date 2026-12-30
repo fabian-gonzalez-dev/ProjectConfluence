@@ -6,8 +6,10 @@
 
 class AMageCharacter;
 class AMageEnemy;
+class AMagePortal;
 class AMageResourceNode;
 class UBoxComponent;
+class UPostProcessComponent;
 
 /** How many monsters of a kind are kept in a zone */
 USTRUCT()
@@ -39,7 +41,8 @@ struct FMageResourceSpawn
 	int32 Amount = 1;
 };
 
-/** Area where monsters appear, near the players that are inside. Place it at floor level. Everywhere else is safe */
+/** Area where monsters appear, near the players that are inside. Place it at floor level. Everywhere else is safe.
+ *  This is the first one, and each of the others is a class of its own that changes what lives there and how it looks */
 UCLASS()
 class AMageHuntingZone : public AActor
 {
@@ -49,7 +52,25 @@ public:
 
 	AMageHuntingZone();
 
+	virtual void Tick(float DeltaSeconds) override;
+
 	bool Contains(const FVector& Location) const;
+
+	/** Needed to travel to it. It is the highest one of the zone before */
+	int32 GetRequiredLevel() const { return FMath::Max(MaxLevel - LevelsPerZone, 1); }
+
+	/** E.g. "Lv. 11-20" */
+	FString GetLevels() const { return FString::Printf(TEXT("Lv. %d-%d"), MaxLevel - LevelsPerZone + 1, MaxLevel); }
+
+	const FString& GetZoneName() const { return ZoneName; }
+	const FString& GetInhabitants() const { return Inhabitants; }
+
+	/** The zone of a tier, or null */
+	static AMageHuntingZone* Find(const UWorld* World, int32 Tier);
+
+	/** Where players arrive */
+	UPROPERTY(EditInstanceOnly, Category="Mage")
+	TObjectPtr<AMagePortal> Entrance;
 
 	/** Half size */
 	UPROPERTY(EditAnywhere, Category="Mage")
@@ -97,6 +118,19 @@ protected:
 	/** Only to see the zone in the editor */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UBoxComponent> Box;
+
+	/** Light and color of everything while the player of this computer is inside */
+	UPROPERTY(VisibleAnywhere, Category="Mage")
+	TObjectPtr<UPostProcessComponent> Ambience;
+
+	static constexpr int32 LevelsPerZone = 10;
+
+	// Each kind sets these in its constructor
+	FString ZoneName = TEXT("Slime Forest");
+	FString Inhabitants = TEXT("Slimes, goblins and beetles");
+	/** In stops: negative is darker */
+	float Exposure = 0.0f;
+	FLinearColor Tint = FLinearColor::White;
 
 private:
 

@@ -27,6 +27,7 @@ AMageGoblin::AMageGoblin()
 	AttackInterval = 2.0f;
 	ExperienceReward = 12;
 	Color = FLinearColor(0.35f, 0.3f, 0.05f);
+	Projectile = AMageGoblinStone::StaticClass();
 
 	GetCapsuleComponent()->InitCapsuleSize(35.0f, 60.0f);
 	Body->SetRelativeLocation(FVector(0.0f, 0.0f, -20.0f));
@@ -44,7 +45,7 @@ void AMageGoblin::BeginPlay()
 {
 	Super::BeginPlay();
 
-	MageVisuals::SetColor(Head, FLinearColor(0.3f, 0.5f, 0.05f));
+	MageVisuals::SetColor(Head, HeadColor);
 	// Nobody gets shot the moment it appears
 	NextAttackTime = GetWorld()->GetTimeSeconds() + 1.0;
 }
@@ -73,7 +74,7 @@ void AMageGoblin::UpdateBehavior(AMageCharacter* Target)
 	if (bCanSee && Distance <= MaxDistance && Now >= NextAttackTime)
 	{
 		NextAttackTime = Now + AttackInterval;
-		ThrowStone(Direction);
+		Throw(Projectile, Direction, AttackDamage);
 	}
 }
 
@@ -81,13 +82,4 @@ bool AMageGoblin::CanSee(const AMageCharacter* Target) const
 {
 	FHitResult Hit;
 	return !GetWorld()->LineTraceSingleByObjectType(Hit, GetActorLocation(), Target->GetActorLocation(), FCollisionObjectQueryParams(ECC_WorldStatic));
-}
-
-void AMageGoblin::ThrowStone(const FVector& Direction)
-{
-	const FTransform Transform(Direction.Rotation(), GetActorLocation() + Direction * 50.0f);
-	AMageGoblinStone* Stone = GetWorld()->SpawnActorDeferred<AMageGoblinStone>(AMageGoblinStone::StaticClass(), Transform,
-		this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-	Stone->Damage = AttackDamage;
-	Stone->FinishSpawning(Transform);
 }

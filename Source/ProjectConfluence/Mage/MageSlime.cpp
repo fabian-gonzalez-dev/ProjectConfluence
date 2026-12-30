@@ -18,6 +18,5 @@ AMageSlime::AMageSlime()
 
 void AMageSlime::UpdateBehavior(AMageCharacter* Target)
 {
-	AddMovementInput((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D());
-	TryContactAttack(Target);
+	Chase(Target);
 }

@@ -104,6 +104,11 @@ namespace MageItems
 	constexpr int32 MaxLevel = 10;
 	constexpr int32 MaxTier = 10;
 
+	/** Testing aid, never in the final game: every monster drops good pieces and fusions never fail, to reach the next zones quickly.
+	 *  In the console: Mage.EasyLoot 0 or 1 */
+	bool IsEasyLoot();
+	void SetEasyLoot(bool bEasy);
+
 	/** Extra damage of a critical hit */
 	constexpr float CriticalMultiplier = 1.5f;
 
@@ -121,6 +126,9 @@ namespace MageItems
 
 	/** Roll goes from 0 to 1. Returns Count when nothing falls. From rare up they are only obtained by fusing */
 	EMageRarity RollRarity(float Roll, float ChanceMultiplier);
+
+	/** Of every piece that a boss drops */
+	EMageRarity GetBossRarity();
 
 	/** Pieces spent in a fusion, whether it works or not, besides the main one */
 	constexpr int32 FusionMaterials = 3;

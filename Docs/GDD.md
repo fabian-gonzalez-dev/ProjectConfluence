@@ -125,6 +125,7 @@ Controls:
 | R | Eat |
 | Hold the left click on a piece, in the inventory | Drag it to another space |
 | Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off. Resources are also sent to the stash, or to the Upgrade tab of the crafting station |
+| Left click on the name of a portal | In the city, choose a hunting zone. In a hunting zone, go back to the city. From farther away, the mage walks there first. Walking into the portal does the same |
 | I, K, C | Open the inventory, skills or character window |
 | Esc | Close the open window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
@@ -161,8 +162,17 @@ Killing monsters gives experience (XP):
 | Bat | 4 |
 | Goblin thrower | 12 |
 | Armored beetle | 30 |
-| King Slime | 200 |
-| Small slime (called by the king) | 2 |
+| Any boss | 200 |
+| Small monster called by a boss | 2 |
+| Spider | 12 |
+| Scorpion | 13 |
+| Mummy | 20 |
+| Wolf | 8 |
+| Frost shaman, imp | 12 |
+| Ice golem, magma golem | 30 |
+| Magma slime | 11 |
+
+These are the values in tier 1. In a zone of tier N they are multiplied by 2N - 1 (3 in tier 2, 5 in tier 3...), the same proportion as the XP that its levels take.
 
 - Going up a level takes 50 XP times the current level: 50 from 1 to 2, 100 from 2 to 3, and so on. Reaching level 10 takes 2,250 in total.
 - In a group, every living player within 30 m of the monster receives all of its XP: it is not divided.
@@ -214,7 +224,7 @@ Only stats. There is one piece per slot, and each slot improves a different stat
 - The tier is that of the hunting zone where the piece was found: tier 1 in Hunting Zone 1 (levels 1-10), tier 2 in the next one, and so on. It never changes.
 - Each piece goes from level 1 to 10 within its tier.
 - Every class uses the same pieces with the same values. The rule that all classes have the same damage and attack speed refers to the values without equipment.
-- Each piece has a power: 10 for a common one of tier 1 and level 1, multiplied in the same way. The power of the player is the sum of what they wear, and will be needed to reach the next zones.
+- Each piece has a power: 10 for a common one of tier 1 and level 1, multiplied in the same way. The power of the player is the sum of what they wear. It is only informative: the next zones ask for rarity, not power.
 - The staff, grimoire, hat, robe, gloves and boots worn are seen on the body of the mage, also by the other players. Each kind has its own figure, with details in the color of its rarity. The grimoire floats open next to the mage. Accessories are not seen.
 - The bag has 50 spaces. Bag, equipment and stash are saved with the rest of the progress.
 - The stash is a chest in the city with 100 more spaces. Each player only sees their own pieces, and it can only be used next to it.
@@ -233,7 +243,16 @@ Monsters only drop common and uncommon pieces. The better ones are crafted by fu
 | Epic | Purple | x3 | Only by fusing | 25 % | 80 |
 | Legendary | Gold | x4 | Only by fusing | Highest rarity | |
 
-- Beetles drop twice as often, and bats half as often.
+- Beetles and golems drop twice as often, mummies 1.5 times, wolves 0.7 times and bats half as often.
+
+**Testing mode (temporary).** To reach the next zones quickly, for now:
+
+- Monsters drop much more and better: 20 % legendary, 40 % epic and 40 % rare (multiplied as above).
+- Bosses drop 3 legendary pieces.
+- Fusions never fail.
+- `Mage.EasyLoot 0` in the console goes back to the values of the tables, and `Mage.EasyLoot 1` turns it on again. It does not exist in the final game.
+- `ReadyForTier 2` in the console gives the level and the legendary pieces that the zone of that tier asks for, already worn.
+
 - The piece is always level 1, of the tier of the zone.
 - Each player rolls separately and only sees their own pieces, so nobody competes for them.
 - They are picked up by clicking on their name, from up to 6 m away, and disappear after one minute. If the bag is full they stay on the ground.
@@ -277,7 +296,7 @@ Raw resources are gathered in the hunting zones, and refined in the city, each a
 | Hide | Dead animals | Skinning | Leather | Leatherworking | Tannery |
 
 - Gathering takes 3 s and gives 2, or 3 with luck: 0 % at skill level 1, up to 95 % at level 20, when it takes 1.1 s. Moving or casting interrupts it, but being hit does not.
-- Hunting Zone 1 has 5 ore veins, 5 trees and 5 fiber plants, in random places each game. After a player uses one, it is empty for them for 60 s.
+- Each hunting zone has 5 ore veins, 5 trees and 5 fiber plants, in random places each game. After a player uses one, it is empty for them for 60 s.
 - Each player gathers separately: what one uses is still full for the others. The same goes for dead animals: their body stays on the ground for one minute, and each player can skin it once.
 - Refining spends 2 raw ones per try, with a 60 % chance of making one at skill level 1, up to 98 % at level 20. If it fails they are lost.
 - Resources have the tier of their zone, and keep it when refined. Different tiers do not stack.
@@ -288,7 +307,7 @@ Raw resources are gathered in the hunting zones, and refined in the city, each a
 Yes. A pet follows its owner, does not fight, and picks up their pieces within 10 m. Every player starts with one, the Little Slime, and gets more by defeating the bosses of the hunting zones.
 
 - The first time a player defeats the boss of a hunting zone, they get a miniature of it as a pet. Everyone near when it dies gets their own.
-- For now there are two: the Little Slime and the Mini King Slime.
+- For now there are six: the Little Slime, and the miniatures of the King Slime, the Spider Queen, the Emperor Scorpion, the Frost Giant and the Magma Lord.
 - Only one follows at a time. A new pet comes out right away, and the player can change it in the Cosmetics tab of the inventory. They all do the same: only their skin changes. Those not found yet are shown with how to get them.
 - Nothing can hurt it, and it stays after its owner dies.
 - It also brings the ingredients of animals. If the bag is full, it leaves the pieces on the ground.
@@ -301,6 +320,10 @@ Monsters do not drop it: it is cooked at a station in the city, with ingredients
 | --- | --- | --- | --- |
 | Hunting Zone 1 | Chicken | Raw chicken | Roast chicken |
 | Hunting Zone 1 | Pig | Raw meat | Grilled meat |
+| Hunting Zone 2 | Mole | Raw meat | Grilled meat |
+| Hunting Zone 3 | Camel | Raw meat | Grilled meat |
+| Hunting Zone 4 | Snow hare | Raw meat | Grilled meat |
+| Hunting Zone 5 | Ash boar | Raw meat | Grilled meat |
 
 - Every dish does the same: it recovers 30 % of the maximum life in 5 seconds.
 - Each cooking level above the first adds 1 point, up to 49 % at level 20. What counts is the level when eating.
@@ -322,12 +345,19 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 | Zone | What it is | How to get there |
 | --- | --- | --- |
 | City | Starting zone and safehouse: monsters neither appear nor enter | It is where you start and where you respawn after dying |
-| Hunting Zone 1 (levels 1-10) | Forest with rocks, home to the four small monsters | Through the portal in the north of the city |
-| Hunting Zone 2 (levels 11-20) | _Pending_ | Through a portal that is activated by beating a boss |
+| Hunting zones | One for each tier, with its own theme | Through the portal in the north of the city, where the player chooses the zone |
 
-- To use a portal, just walk into it.
+| Zone | Levels | Tier | Theme | Monsters | Boss |
+| --- | --- | --- | --- | --- | --- |
+| 1. Slime Forest | 1-10 | T1 | Forest with rocks | Slimes, goblin throwers and armored beetles | King Slime |
+| 2. Whispering Cave | 11-20 | T2 | Dark cave, lit by crystals and mushrooms | Bats and spiders | Spider Queen |
+| 3. Sunken Dunes | 21-30 | T3 | Desert with cacti and ruins | Scorpions, mummies and armored beetles | Emperor Scorpion |
+| 4. Frozen Peaks | 31-40 | T4 | Snow, ice and frozen ponds | Wolves, frost shamans and ice golems | Frost Giant |
+| 5. Ember Volcano | 41-50 | T5 | Ash, burnt trees and lava pools | Imps, magma slimes and magma golems | Magma Lord |
+
+- To use a portal, walk into it or click on its name. The one in the city opens a window with every zone and what is missing to enter each one.
 - Each player travels on their own: some can be in the city while others hunt.
-- The hunting zone has its own portal back to the city.
+- Each hunting zone has its own portal back to the city.
 - The four refining stations are next to the portal, where players arrive with what they gathered: the smelter and the woodshop on the left of the path, and the loom and the tannery on the right.
 - The stash is on the left of the fountain, with the crafting and cooking stations just below it.
 - The altar where elements are combined is on the right of the fountain.
@@ -336,15 +366,14 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 
 The game starts in this map (`Lvl_World`).
 
-The following hunting zones continue in the same way, ten levels each.
+To enter the zone of a tier, from the second one on:
 
-To open Hunting Zone 2:
+1. The highest level of the zone before: 10 for tier 2, 20 for tier 3, and so on.
+2. The nine pieces of equipment worn, all of them legendary and of the tier before.
 
-1. Improve your equipment until your power goes above a threshold.
-2. That lets you enter a fight against a boss, alone.
-3. If you win, the portal to Hunting Zone 2 is activated.
+Pieces of the tier of the zone or a higher one also count, whatever their rarity. Otherwise, wearing what is found in a zone would close the way back to it.
 
-_Pending: power threshold, and design of the boss._
+_Pending: themes of tiers 6 to 10._
 
 _Pending: which other services the city will have (shops, characters)._
 
@@ -356,7 +385,7 @@ _Pending_
 
 **How many basic enemy types do you want in the prototype?**
 
-Four different enemies, all of them small monsters.
+Four different enemies at first, all of them small monsters, and then those of each new zone.
 
 | Enemy | Behavior | What it tests |
 | --- | --- | --- |
@@ -374,7 +403,32 @@ Current values in the prototype (the mage has 100 health and a speed of 500):
 | Goblin thrower | 40 | 260 | Stone that deals 10 every 2 s and can be dodged; stays between 4.5 and 7.5 m away and does not shoot through walls |
 | Armored beetle | 150 | 130 | Charge that deals 25 and pushes: warns in red for 0.8 s, charges in a straight line and rests for 1.5 s |
 
-The King Slime is the sub-boss of Hunting Zone 1:
+Monsters of the other zones, also with their values in tier 1:
+
+| Enemy | Zone | Health | Speed | Attack |
+| --- | --- | --- | --- | --- |
+| Spider | 2 | 45 | 270 | 12 per second on contact; from up to 6 m away it crouches for 0.5 s and leaps to where the player was |
+| Scorpion | 3 | 55 | 300 | 6 on contact every 1.5 s, and venom that deals 4 per second for 3 s; appears in pairs |
+| Mummy | 3 | 130 | 150 | 20 on contact every 1.5 s |
+| Wolf | 4 | 35 | 420 | 9 on contact, and steps back for 0.8 s after each bite; appears in packs of 3 |
+| Frost shaman | 4 | 40 | 260 | Like the goblin, and its bolt slows by 40 % for 1.5 s |
+| Ice golem, magma golem | 4, 5 | 180 | 140 | Marks the ground around itself, 3 m, and hits it 1.3 s later: 25 damage |
+| Magma slime | 5 | 70 | 240 | 8 per second on contact, and burns for 4 per second during 2 s |
+| Imp | 5 | 40 | 320 | Like the goblin: 8 damage, and burns for 2 s |
+
+Each tier above the first adds 50 % to the health of every monster, bosses included, and 40 % to their damage.
+
+All the bosses work alike: they live at the far end of their zone, cannot be knocked back, call 3 small monsters each time they lose a quarter of their life, recover it all if there is nobody within 25 m, and come back 5 minutes after dying. Each one has its own special attack:
+
+| Boss | Health | Special attack |
+| --- | --- | --- |
+| King Slime | 1500 | Jumps on the player |
+| Spider Queen | 1500 | Jumps on the player, and the next time spits 5 webs that slow by half for 2 s |
+| Emperor Scorpion | 1500 | A fan of 7 shots of venom, and the next time 16 all around |
+| Frost Giant | 1800 | Marks the ground under the player and in 3 places around them |
+| Magma Lord | 2000 | 4 explosions in a line towards the player, and the next time a fan of 9 fireballs |
+
+The King Slime in detail:
 
 - It has 1500 health and a speed of 160, and deals 15 per second on contact. Its life is shown at the top of the screen.
 - Every 6 s it jumps on a player within 12 m. A red area of 3.5 m marks where it will land 1.3 s later: 35 damage and a push to whoever is still inside.
@@ -384,13 +438,21 @@ The King Slime is the sub-boss of Hunting Zone 1:
 - It lives at the far end of the zone and comes back 5 minutes after dying.
 - It drops 3 uncommon pieces for each player that is near and, the first time, its miniature as a pet.
 
-Animals live there too, up to 3 chickens (20 health) and 2 pigs (50 health). They never attack, run away for 3 s when they are hurt, and give no XP. When they die their body stays on the ground, and hides are only obtained by skinning it.
+Animals live there too: up to 3 chickens (20 health) and 2 pigs (50 health) in the first zone, and 4 of its own animal in each of the others. They never attack, run away for 3 s when they are hurt, and give no XP. When they die their body stays on the ground, and hides are only obtained by skinning it.
 
-Monsters belong to their hunting zone: they only appear while a player is inside. The first zone keeps up to 2 slimes, 3 bats, 1 goblin and 1 beetle at a time, and replaces the missing ones in random order. They see players up to 25 m away.
+Monsters belong to their hunting zone: they only appear while a player is inside. Each zone replaces the missing ones in random order, and keeps up to:
+
+- Zone 1: 4 slimes, 2 goblins and 1 beetle.
+- Zone 2: 6 bats and 4 spiders.
+- Zone 3: 4 scorpions, 2 mummies and 1 beetle.
+- Zone 4: 6 wolves, 2 shamans and 1 golem.
+- Zone 5: 4 magma slimes, 2 imps and 1 golem.
+
+They see players up to 25 m away.
 
 **Will there be bosses in the first version?**
 
-Yes, one that is fought alone and guards the way to Hunting Zone 2. It is not in the prototype yet.
+Yes, one in each hunting zone. The way to the next zone depends on the level and the equipment, not on beating them.
 
 ## Co-op
 
@@ -410,8 +472,8 @@ _Pending_
 
 - Classes: fire, earth, water and wind, and finally ice to test combinations
 - Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
-- Zones: the starting city and one hunting zone
-- Enemies: 4 different small monsters
-- Animals: 2, chicken and pig
+- Zones: the starting city and five hunting zones
+- Enemies: 13 different small monsters
+- Animals: 6, at least one per zone
 - Secondary skills: crafting, cooking, four of gathering and four of refining
-- Bosses: one sub-boss, the King Slime; the first boss comes with Hunting Zone 2
+- Bosses: 5, one per zone

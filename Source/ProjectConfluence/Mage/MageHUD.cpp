@@ -14,6 +14,7 @@
 #include "MageHudWidget.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
+#include "MagePortal.h"
 #include "MageResourceNode.h"
 #include "MageStation.h"
 #include "MageTags.h"
@@ -344,6 +345,10 @@ void AMageHUD::DrawHUD()
 	}
 
 	DrawText(TEXT("Testing: keys 1 to 4 change to fire, water, earth or wind"), FLinearColor(0.8f, 0.8f, 0.8f), 20.0f, 16.0f);
+	if (MageItems::IsEasyLoot())
+	{
+		DrawText(TEXT("Testing: better loot, and fusions never fail (Mage.EasyLoot 0 in the console to turn it off)"), FLinearColor(0.8f, 0.8f, 0.8f), 20.0f, 34.0f);
+	}
 
 	if (!Player->IsAlive())
 	{
@@ -418,6 +423,13 @@ void AMageHUD::DrawNames(const AMageCharacter* Player)
 	for (AMageAltar* Altar : TActorRange<AMageAltar>(GetWorld()))
 	{
 		DrawName(Altar, TEXT("Altar of the Elements"), GetColor(Altar->IsInReach(Player)), Altar->GetActorLocation());
+	}
+	for (AMagePortal* Portal : TActorRange<AMagePortal>(GetWorld()))
+	{
+		if (Portal->GetDistanceTo(Player) < 3000.0f)
+		{
+			DrawName(Portal, Portal->Label.ToString(), GetColor(Portal->IsInReach(Player)), Portal->GetActorLocation());
+		}
 	}
 	for (AMageResourceNode* Node : TActorRange<AMageResourceNode>(GetWorld()))
 	{
@@ -508,6 +520,16 @@ void AMageHUD::CloseFarStation(const AMageCharacter* Player)
 	if (Panel < EMagePanel::Upgrade)
 	{
 		return;
+	}
+	if (Panel == EMagePanel::Travel)
+	{
+		for (const AMagePortal* Portal : TActorRange<AMagePortal>(GetWorld()))
+		{
+			if (Portal->HasChoice() && Portal->IsInReach(Player))
+			{
+				return;
+			}
+		}
 	}
 	const EMagePanel Opened = IsCrafting() ? EMagePanel::Upgrade : Panel;
 	for (const AMageStation* Station : TActorRange<AMageStation>(GetWorld()))

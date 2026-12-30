@@ -7,7 +7,8 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
-namespace
+// With a name, because the ones inside are so short that other files have them too
+namespace MageOutfitParts
 {
 	// In the order of UMageOutfit::Shapes
 	enum EShape { Cube, Cylinder, Cone, Sphere };
@@ -115,6 +116,8 @@ UMageOutfit::UMageOutfit()
 
 int32 UMageOutfit::CountParts(EMageItemSlot Slot) const
 {
+	using namespace MageOutfitParts;
+
 	int32 Total = 0;
 	for (const USceneComponent* Part : Parts)
 	{
@@ -125,6 +128,8 @@ int32 UMageOutfit::CountParts(EMageItemSlot Slot) const
 
 void UMageOutfit::Show(USkeletalMeshComponent* Body, const TArray<FMageItem>& Equipment)
 {
+	using namespace MageOutfitParts;
+
 	if (GetNetMode() == NM_DedicatedServer || !Body->GetSkeletalMeshAsset())
 	{
 		return;
@@ -157,6 +162,8 @@ void UMageOutfit::Show(USkeletalMeshComponent* Body, const TArray<FMageItem>& Eq
 
 void UMageOutfit::AddFigure(USkeletalMeshComponent* Body, const FMageItem& Item)
 {
+	using namespace MageOutfitParts;
+
 	const FName Tag = GetTag(Item.Slot);
 	auto AddPart = [&](const FPart& Part, USceneComponent* Parent, FName Bone, const FTransform& Transform)
 	{

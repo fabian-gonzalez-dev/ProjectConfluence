@@ -9,6 +9,8 @@
 #include "MageTrades.h"
 #include "MagePlayerState.generated.h"
 
+class AMageHuntingZone;
+
 /** Level, experience and equipment. Kept here because it survives a respawn and every player can see it */
 UCLASS()
 class AMagePlayerState : public APlayerState
@@ -64,7 +66,14 @@ public:
 	/** Improvement given by the piece worn in a slot, or zero */
 	float GetBonus(EMageItemSlot Slot) const { return MageItems::GetValue(Equipment[static_cast<int32>(Slot)]); }
 
-	/** Sum of all the pieces worn. The way into the next zones will depend on it */
+	/** How many of the pieces worn are good enough for the zone of a tier: legendary ones of the tier before, or any of that tier or a
+	 *  higher one, so that wearing what is found there does not close the way back */
+	int32 CountPiecesFor(int32 Tier) const;
+
+	/** Whether the player has the level and the equipment that a zone asks for. The first one asks for nothing */
+	bool CanEnter(const AMageHuntingZone* Zone) const;
+
+	/** Sum of all the pieces worn */
 	int32 GetPower() const;
 
 	/** Indexed by EMageTrade */

@@ -5,6 +5,7 @@
 #include "Components/TextRenderComponent.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MagePlayerController.h"
 #include "MageVisuals.h"
 #include "TimerManager.h"
 
@@ -53,6 +54,8 @@ AMagePortal::AMagePortal()
 	Text->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, 380.0f), FRotator(50.0f, 180.0f, 0.0f));
 	Text->SetHorizontalAlignment(EHTA_Center);
 	Text->SetWorldSize(70.0f);
+	// Only for the editor: while playing, the interface shows the name, which can be clicked
+	Text->SetHiddenInGame(true);
 }
 
 void AMagePortal::OnConstruction(const FTransform& Transform)
@@ -87,12 +90,25 @@ FTransform AMagePortal::GetExit(const AMageCharacter* Player) const
 	return FTransform(GetActorRotation(), Location);
 }
 
+bool AMagePortal::IsInReach(const AActor* Player) const
+{
+	return FVector::Dist2D(GetActorLocation(), Player->GetActorLocation()) <= Reach;
+}
+
 void AMagePortal::OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 	// Only players travel, so monsters cannot get out of their zone
 	AMageCharacter* Player = Cast<AMageCharacter>(OtherActor);
-	if (HasAuthority() && Player && Destination)
+	if (Player && HasChoice())
+	{
+		// Only on the computer of that player
+		if (AMagePlayerController* Controller = Player->GetController<AMagePlayerController>(); Controller && Controller->IsLocalController())
+		{
+			Controller->OpenTravel();
+		}
+	}
+	else if (HasAuthority() && Player)
 	{
 		// The overlap happens in the middle of the player's movement, which must finish first
 		GetWorldTimerManager().SetTimerForNextTick(
@@ -102,19 +118,27 @@ void AMagePortal::OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor* Ot
 
 void AMagePortal::Teleport(TWeakObjectPtr<AMageCharacter> Player)
 {
-	if (!Player.IsValid() || !Player->IsAlive() || !Destination)
+	if (Player.IsValid())
+	{
+		Send(Player.Get(), Destination);
+	}
+}
+
+void AMagePortal::Send(AMageCharacter* Player, const AMagePortal* To) const
+{
+	if (!Player->IsAlive() || !To)
 	{
 		return;
 	}
 
 	// Moves aside by itself if someone is standing there
-	const FTransform Exit = Destination->GetExit(Player.Get());
+	const FTransform Exit = To->GetExit(Player);
 	if (Player->TeleportTo(Exit.GetLocation(), Exit.Rotator()))
 	{
-		MageCombat::ApplyInvulnerability(Player.Get(), InvulnerableTime);
-		if (Destination->bHealsOnArrival)
+		MageCombat::ApplyInvulnerability(Player, InvulnerableTime);
+		if (To->bHealsOnArrival)
 		{
-			MageCombat::HealFully(Player.Get());
+			MageCombat::HealFully(Player);
 		}
 	}
 }

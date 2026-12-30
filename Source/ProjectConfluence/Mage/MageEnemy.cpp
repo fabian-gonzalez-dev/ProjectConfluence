@@ -5,11 +5,13 @@
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
 #include "MageLoot.h"
 #include "MagePets.h"
 #include "MagePlayerState.h"
+#include "MageProjectile.h"
 #include "MageVisuals.h"
 
 AMageEnemy::AMageEnemy()
@@ -33,6 +35,42 @@ void AMageEnemy::BeginPlay()
 	Super::BeginPlay();
 
 	MageVisuals::SetColor(Body, Color);
+	for (UStaticMeshComponent* Part : Parts)
+	{
+		MageVisuals::SetColor(Part, GetPartColor(Part));
+	}
+}
+
+void AMageEnemy::JoinZone(int32 InTier, int32 InMaxPlayerLevel)
+{
+	Tier = InTier;
+	MaxPlayerLevel = InMaxPlayerLevel;
+
+	const int32 Extra = Tier - 1;
+	const float Health = InitialHealth * (1.0f + 0.5f * Extra);
+	AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetMaxHealthAttribute(), Health);
+	AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetHealthAttribute(), Health);
+	DamageScale = 1.0f + 0.4f * Extra;
+	// In the same proportion as what the levels of its zone take, so that each zone lasts about the same
+	ExperienceReward *= 1 + 2 * Extra;
+}
+
+FLinearColor AMageEnemy::GetPartColor(const UStaticMeshComponent* Part) const
+{
+	const int32 Index = Parts.IndexOfByPredicate([Part](const UStaticMeshComponent* Each) { return Each == Part; });
+	return PartColors.IsValidIndex(Index) ? PartColors[Index] : Color;
+}
+
+void AMageEnemy::AddPart(const TCHAR* Name, const TCHAR* Shape, const FVector& Location, const FVector& Scale, const FLinearColor& PartColor,
+	const FRotator& Rotation)
+{
+	UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	Part->SetupAttachment(GetMesh());
+	Part->SetRelativeLocationAndRotation(Location, Rotation);
+	Part->SetRelativeScale3D(Scale);
+	MageVisuals::SetShape(Part, Shape);
+	Parts.Add(Part);
+	PartColors.Add(PartColor);
 }
 
 EMagePetKind AMageEnemy::GetPet() const
@@ -70,14 +108,30 @@ bool AMageEnemy::IsTouching(const AMageCharacterBase* Other) const
 	return Offset.Size2D() <= GetSimpleCollisionRadius() + Other->GetSimpleCollisionRadius() + 15.0f && FMath::Abs(Offset.Z) <= 150.0f;
 }
 
-void AMageEnemy::TryContactAttack(AMageCharacter* Target)
+bool AMageEnemy::TryContactAttack(AMageCharacter* Target)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
-	if (Now >= NextAttackTime && IsTouching(Target))
+	if (Now < NextAttackTime || !IsTouching(Target))
 	{
-		NextAttackTime = Now + AttackInterval;
-		MageCombat::ApplyDamage(this, Target, AttackDamage);
+		return false;
 	}
+	NextAttackTime = Now + AttackInterval;
+	MageCombat::ApplyDamage(this, Target, AttackDamage * DamageScale);
+	return true;
+}
+
+bool AMageEnemy::Chase(AMageCharacter* Target)
+{
+	AddMovementInput((Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D());
+	return TryContactAttack(Target);
+}
+
+void AMageEnemy::Throw(TSubclassOf<AMageProjectile> Kind, const FVector& Direction, float Damage)
+{
+	const FTransform Transform(Direction.Rotation(), GetActorLocation() + Direction * 50.0f);
+	AMageProjectile* Projectile = GetWorld()->SpawnActorDeferred<AMageProjectile>(Kind, Transform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Projectile->Damage = Damage * DamageScale;
+	Projectile->FinishSpawning(Transform);
 }
 
 AMageCharacter* AMageEnemy::FindNearestPlayer() const

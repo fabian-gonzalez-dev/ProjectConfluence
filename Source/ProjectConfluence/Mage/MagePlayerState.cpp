@@ -1,5 +1,6 @@
 #include "MagePlayerState.h"
 #include "MageCharacter.h"
+#include "MageHuntingZone.h"
 #include "MagePet.h"
 #include "MagePlayerController.h"
 #include "Net/UnrealNetwork.h"
@@ -178,6 +179,21 @@ void AMagePlayerState::ChoosePet(EMagePetKind Kind)
 		Pet = Kind;
 		ForceNetUpdate();
 	}
+}
+
+int32 AMagePlayerState::CountPiecesFor(int32 Tier) const
+{
+	int32 Total = 0;
+	for (const FMageItem& Item : Equipment)
+	{
+		Total += Item.IsPiece() && (Item.Tier >= Tier || (Item.Tier == Tier - 1 && Item.Rarity == EMageRarity::Legendary));
+	}
+	return Total;
+}
+
+bool AMagePlayerState::CanEnter(const AMageHuntingZone* Zone) const
+{
+	return Zone && (Zone->Tier <= 1 || (MageLevel >= Zone->GetRequiredLevel() && CountPiecesFor(Zone->Tier) == MageItems::SlotCount));
 }
 
 int32 AMagePlayerState::GetPower() const

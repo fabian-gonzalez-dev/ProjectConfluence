@@ -32,7 +32,9 @@ enum class EMagePanel : uint8
 	Smelting,
 	Woodworking,
 	Weaving,
-	Leatherworking
+	Leatherworking,
+	/** Only next to the portal of the city: the list of hunting zones */
+	Travel
 };
 
 /** Creates the screen interface, and draws by itself what is tied to the world or only appears for a moment */
@@ -101,7 +103,7 @@ public:
 	int32 GetMainIndex() const { return MainIndex; }
 	bool IsMainWorn() const { return bMainWorn; }
 
-	/** Piece on the ground, station, altar or place to gather whose name is at that point of the screen, or null */
+	/** Piece on the ground, station, altar, portal or place to gather whose name is at that point of the screen, or null */
 	AActor* FindNamedAt(const FVector2D& Screen) const;
 
 	/** Center of the name closest to the player. False if there is none */

@@ -25,6 +25,9 @@ public:
 
 	bool IsAlive() const { return !bDead; }
 
+	/** Before levels, equipment and tiers */
+	float GetInitialHealth() const { return InitialHealth; }
+
 	/** Players only fight enemies and vice versa, so there is no friendly fire */
 	bool IsHostileTo(const AMageCharacterBase* Other) const { return Other && Other->bIsEnemy != bIsEnemy; }
 

@@ -11,6 +11,7 @@
 
 class AMageCharacter;
 class AMageHUD;
+class AMageHuntingZone;
 class AMagePlayerController;
 class AMagePlayerState;
 class FMageItemDrag;
@@ -68,6 +69,10 @@ private:
 	/** Where the piece to be improved is dropped, or with a Place from 0, one of its materials */
 	TSharedRef<SWidget> MakeFusionSlot(int32 Place = INDEX_NONE);
 	TSharedRef<SWidget> MakeCooking();
+	/** The hunting zones, with what each one asks for */
+	TSharedRef<SWidget> MakeTravel();
+	TSharedRef<SWidget> MakeZone(int32 Tier);
+	const AMageHuntingZone* FindZone(int32 Tier) const;
 	/** The window of the station of a refining skill */
 	TSharedRef<SWidget> MakeRefining(EMageTrade Refining);
 	TSharedRef<SWidget> MakeRecipe(EMageTrade Refining, int32 Tier);
@@ -189,6 +194,7 @@ private:
 	/** Ten spaces, like the bag */
 	static constexpr float StashWidth = 636.0f;
 	static constexpr float CraftingWidth = 480.0f;
+	static constexpr float TravelWidth = 640.0f;
 	/** Between the window and the panel of a station */
 	static constexpr float PanelGap = 16.0f;
 	static constexpr float DetailsWidth = 330.0f;

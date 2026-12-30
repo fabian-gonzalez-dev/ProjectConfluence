@@ -5,6 +5,7 @@
 #include "MageEnemy.generated.h"
 
 class AMageCharacter;
+class AMageProjectile;
 class UStaticMeshComponent;
 enum class EMagePetKind : uint8;
 enum class EMageRarity : uint8;
@@ -25,6 +26,10 @@ public:
 	/** Of what it drops. Set by the hunting zone */
 	int32 Tier = 1;
 
+	/** Server only, right after it appears. The monsters of the higher tiers are stronger and teach more, so each kind only has the values it
+	 *  would have in the first zone */
+	void JoinZone(int32 InTier, int32 InMaxPlayerLevel);
+
 	/** Shown with its life at the top of the screen. Empty for common monsters */
 	virtual FString GetBossName() const { return FString(); }
 
@@ -32,7 +37,7 @@ public:
 	virtual EMagePetKind GetPet() const;
 
 	/** Color of a piece of its body. Its miniature is painted the same */
-	virtual FLinearColor GetPartColor(const UStaticMeshComponent* Part) const { return Color; }
+	virtual FLinearColor GetPartColor(const UStaticMeshComponent* Part) const;
 
 protected:
 
@@ -57,8 +62,18 @@ protected:
 
 	bool IsTouching(const AMageCharacterBase* Other) const;
 
-	/** Hurts the target if it is touching it, at most once per attack interval */
-	void TryContactAttack(AMageCharacter* Target);
+	/** Hurts the target if it is touching it, at most once per attack interval. Returns whether it did */
+	bool TryContactAttack(AMageCharacter* Target);
+
+	/** Straight at the target, hurting it on contact. Returns whether it did */
+	bool Chase(AMageCharacter* Target);
+
+	/** In a horizontal direction, from its own body */
+	void Throw(TSubclassOf<AMageProjectile> Kind, const FVector& Direction, float Damage);
+
+	/** Constructor only. Another piece of its body, besides the main one */
+	void AddPart(const TCHAR* Name, const TCHAR* Shape, const FVector& Location, const FVector& Scale, const FLinearColor& PartColor,
+		const FRotator& Rotation = FRotator::ZeroRotator);
 
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Body;
@@ -71,6 +86,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float AttackInterval = 1.0f;
+
+	/** Of everything it does. Depends on its tier */
+	float DamageScale = 1.0f;
 
 	/** For each player that is near when it dies, in full: it is not divided */
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
@@ -90,7 +108,13 @@ protected:
 
 	double NextAttackTime = 0.0;
 
+	UPROPERTY(VisibleAnywhere, Category="Mage")
+	TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+
 private:
+
+	/** Of each one of the parts */
+	TArray<FLinearColor> PartColors;
 
 	AMageCharacter* FindNearestPlayer() const;
 

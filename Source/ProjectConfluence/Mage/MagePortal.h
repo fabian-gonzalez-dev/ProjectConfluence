@@ -9,7 +9,8 @@ class UBoxComponent;
 class UStaticMeshComponent;
 class UTextRenderComponent;
 
-/** Takes the players that walk into it to another portal. Each player travels on their own */
+/** Takes the players that walk into it to another portal. Without a destination, it lets them choose a hunting zone.
+ *  Each player travels on their own */
 UCLASS()
 class AMagePortal : public AActor
 {
@@ -19,7 +20,7 @@ public:
 
 	AMagePortal();
 
-	/** Usually points back here */
+	/** Usually points back here. None in the portal where the hunting zone is chosen */
 	UPROPERTY(EditInstanceOnly, Category="Mage")
 	TObjectPtr<AMagePortal> Destination;
 
@@ -29,6 +30,18 @@ public:
 	/** Restores all the health of whoever comes out here. For the portals of the city */
 	UPROPERTY(EditInstanceOnly, Category="Mage")
 	bool bHealsOnArrival = false;
+
+	/** Close enough to choose a zone, or to travel by clicking on its name */
+	UPROPERTY(EditAnywhere, Category="Mage")
+	float Reach = 300.0f;
+
+	bool IsInReach(const AActor* Player) const;
+
+	/** Whether the player chooses where to go */
+	bool HasChoice() const { return !Destination; }
+
+	/** Server only. Takes the player to that portal, unless they are dead */
+	void Send(AMageCharacter* Player, const AMagePortal* To) const;
 
 	/** Where players come out: in front of the portal, far enough not to enter it again */
 	FTransform GetExit(const AMageCharacter* Player) const;

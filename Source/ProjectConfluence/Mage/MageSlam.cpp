@@ -2,7 +2,9 @@
 #include "Components/StaticMeshComponent.h"
 #include "MageCharacterBase.h"
 #include "MageEffects.h"
+#include "Engine/World.h"
 #include "MageVisuals.h"
+#include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
 AMageSlam::AMageSlam()
@@ -13,11 +15,9 @@ AMageSlam::AMageSlam()
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	// The engine cylinder has a 50 unit radius and is 100 tall
 	Area = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Area"));
 	Area->SetupAttachment(RootComponent);
 	Area->SetCastShadow(false);
-	Area->SetRelativeScale3D(FVector(Radius / 50.0f, Radius / 50.0f, 0.03f));
 	MageVisuals::SetShape(Area, TEXT("/Engine/BasicShapes/Cylinder"));
 
 	Fill = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Fill"));
@@ -26,9 +26,28 @@ AMageSlam::AMageSlam()
 	MageVisuals::SetShape(Fill, TEXT("/Engine/BasicShapes/Cylinder"));
 }
 
+void AMageSlam::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME_CONDITION(AMageSlam, Radius, COND_InitialOnly);
+}
+
+void AMageSlam::Mark(AMageCharacterBase* Caster, const FVector& Point, float Damage, float Radius)
+{
+	const FTransform Transform(Point);
+	AMageSlam* Slam = Caster->GetWorld()->SpawnActorDeferred<AMageSlam>(StaticClass(), Transform, nullptr, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Slam->Damage = Damage;
+	Slam->Radius = Radius;
+	Slam->FinishSpawning(Transform);
+}
+
 void AMageSlam::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// The engine cylinder has a 50 unit radius and is 100 tall
+	Area->SetRelativeScale3D(FVector(Radius / 50.0f, Radius / 50.0f, 0.03f));
 
 	MageVisuals::SetColor(Area, FLinearColor(0.35f, 0.02f, 0.02f));
 	MageVisuals::SetColor(Fill, FLinearColor(1.0f, 0.05f, 0.02f));

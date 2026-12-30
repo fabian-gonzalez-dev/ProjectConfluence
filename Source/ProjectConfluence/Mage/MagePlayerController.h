@@ -9,7 +9,9 @@
 #include "MagePlayerController.generated.h"
 
 class AMageCharacter;
+class AMageHuntingZone;
 class AMageLoot;
+class AMagePortal;
 class AMageResourceNode;
 class UMageSaveGame;
 enum class EMagePanel : uint8;
@@ -78,6 +80,17 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerGather(AMageResourceNode* Node);
 
+	/** Opens the window where the hunting zone is chosen. It closes by walking away */
+	void OpenTravel();
+
+	/** Needs a portal with a choice nearby, and what the zone asks for */
+	UFUNCTION(Server, Reliable)
+	void ServerTravelTo(AMageHuntingZone* Zone);
+
+	/** Through a portal that always leads to the same place. Has to be close */
+	UFUNCTION(Server, Reliable)
+	void ServerUsePortal(AMagePortal* Portal);
+
 	/** Needs a cooking station nearby */
 	UFUNCTION(Server, Reliable)
 	void ServerCook(EMageFood Dish);
@@ -102,15 +115,19 @@ public:
 	UFUNCTION(Exec)
 	void GiveResource(EMageResource Resource, int32 Amount, int32 Tier = 1);
 
+	/** Testing aid too: the level and the legendary pieces that the zone of that tier asks for, already worn. E.g. ReadyForTier 2 */
+	UFUNCTION(Exec)
+	void ReadyForTier(int32 Tier);
+
 	/** The same for food. E.g. GiveFood RawChicken 4 */
 	UFUNCTION(Exec)
 	void GiveFood(EMageFood Food, int32 Amount);
 
-	/** Testing aid, never in the final game. Clicks on the closest name: a piece on the ground, a station, the altar or a place to gather */
+	/** Testing aid, never in the final game. Clicks on the closest name: a piece on the ground, a station, the altar, a portal or a place to gather */
 	UFUNCTION(Exec)
 	void ClickName();
 
-	/** What a click on its name does: picks up a piece, opens the window of a station, uses the altar or starts gathering.
+	/** What a click on its name does: picks up a piece, opens the window of a station, uses the altar or a portal, or starts gathering.
 	 *  If it is too far away, the mage walks there first, except for a piece */
 	void Interact(AActor* Actor);
 
@@ -170,7 +187,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;
 
-	/** Station, altar or place to gather whose name was clicked from far away */
+	/** Station, altar, portal or place to gather whose name was clicked from far away */
 	TWeakObjectPtr<AActor> WalkTarget;
 
 	/** Side by which the current obstacle is being avoided: 1, -1, or 0 if there is none */

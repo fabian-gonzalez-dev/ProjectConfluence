@@ -13,6 +13,10 @@ enum class EMagePetKind : uint8
 	LittleSlime,
 	/** Each of the others comes from the boss of a hunting zone */
 	KingSlime,
+	SpiderQueen,
+	EmperorScorpion,
+	FrostGiant,
+	MagmaLord,
 
 	Count UMETA(Hidden)
 };

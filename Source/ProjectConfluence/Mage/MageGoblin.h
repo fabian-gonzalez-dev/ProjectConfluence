@@ -14,7 +14,7 @@ public:
 	AMageGoblinStone();
 };
 
-/** Keeps its distance and throws stones when it can see the player */
+/** Keeps its distance and throws stones when it can see the player. Also the base of those of other zones that throw something else */
 UCLASS()
 class AMageGoblin : public AMageEnemy
 {
@@ -23,6 +23,8 @@ class AMageGoblin : public AMageEnemy
 public:
 
 	AMageGoblin();
+
+	virtual FLinearColor GetPartColor(const UStaticMeshComponent* Part) const override { return Part == Head ? HeadColor : Super::GetPartColor(Part); }
 
 protected:
 
@@ -40,8 +42,13 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Head;
 
+	FLinearColor HeadColor = FLinearColor(0.3f, 0.5f, 0.05f);
+
+	/** What it throws */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	TSubclassOf<AMageProjectile> Projectile;
+
 private:
 
 	bool CanSee(const AMageCharacter* Target) const;
-	void ThrowStone(const FVector& Direction);
 };

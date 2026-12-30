@@ -349,6 +349,9 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 
 		+ SOverlay::Slot().HAlign(HAlign_Right)[ MakeWindow() ]
 
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 0.0f, 110.0f)
+		[ MakePanel(LOCTEXT("Travel", "Where do you want to hunt?"), EMagePanel::Travel, MakeTravel(), TravelWidth) ]
+
 		// Next to the bag, and above the abilities
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.0f, 0.0f, WindowWidth + PanelGap, 110.0f)
 		[
@@ -1084,7 +1087,7 @@ FString SMageHud::GetFoodIcon(EMageFood Kind)
 
 FString SMageHud::GetPetIcon(EMagePetKind Kind)
 {
-	return Kind == EMagePetKind::KingSlime ? TEXT("KingSlime") : TEXT("LittleSlime");
+	return MagePets::GetName(Kind).Replace(TEXT("Mini "), TEXT("")).Replace(TEXT(" "), TEXT(""));
 }
 
 TSharedRef<SWidget> SMageHud::MakeStash()
@@ -1492,6 +1495,97 @@ void SMageHud::Fuse()
 	Player->ServerFuse(HUD->GetMainIndex(), HUD->IsMainWorn(), GetMainItem(), HUD->GetMaterials(), Spent);
 	// They are spent whether it works or not, and what is found later in their spaces was not placed by the player
 	HUD->ClearMaterials();
+}
+
+const AMageHuntingZone* SMageHud::FindZone(int32 Tier) const
+{
+	const AMageCharacter* Player = GetPlayer();
+	return Player ? AMageHuntingZone::Find(Player->GetWorld(), Tier) : nullptr;
+}
+
+TSharedRef<SWidget> SMageHud::MakeTravel()
+{
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	for (int32 Tier = 1; Tier <= MageItems::MaxTier; ++Tier)
+	{
+		List->AddSlot().AutoHeight()[ MakeZone(Tier) ];
+	}
+	List->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+	[
+		SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+		.Text(LOCTEXT("TravelHelp", "To go to the next zone you need its level, and all your equipment\nlegendary, of the tier before. Pieces of the new tier also count"))
+	];
+	return List;
+}
+
+TSharedRef<SWidget> SMageHud::MakeZone(int32 Tier)
+{
+	const auto IsOpen = [this, Tier] { return GetState() && GetState()->CanEnter(FindZone(Tier)); };
+	return SNew(SBox).Padding(FMargin(0.0f, 0.0f, 0.0f, 10.0f))
+	// Only those that exist
+	.Visibility_Lambda([this, Tier] { return FindZone(Tier) ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+	[
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(15))
+				.ColorAndOpacity_Lambda([IsOpen] { return IsOpen() ? FLinearColor::White : FLinearColor(0.5f, 0.5f, 0.52f); })
+				.Text_Lambda([this, Tier]
+				{
+					const AMageHuntingZone* Zone = FindZone(Tier);
+					return !Zone ? FText::GetEmpty() : FText::FromString(FString::Printf(TEXT("%d. %s   (%s, T%d)"), Tier, *Zone->GetZoneName(), *Zone->GetLevels(), Tier));
+				})
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.6f, 0.6f, 0.65f))
+				.Text_Lambda([this, Tier] { const AMageHuntingZone* Zone = FindZone(Tier); return FText::FromString(Zone ? Zone->GetInhabitants() : FString()); })
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(1.0f, 0.5f, 0.3f))
+				.Visibility_Lambda([IsOpen] { return IsOpen() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+				.Text_Lambda([this, Tier]
+				{
+					const AMageHuntingZone* Zone = FindZone(Tier);
+					const AMagePlayerState* State = GetState();
+					if (!Zone || !State)
+					{
+						return FText::GetEmpty();
+					}
+					const FString Level = State->GetMageLevel() < Zone->GetRequiredLevel()
+						? FString::Printf(TEXT("Level %d needed (you are %d)     "), Zone->GetRequiredLevel(), State->GetMageLevel()) : FString();
+					const int32 Pieces = State->CountPiecesFor(Tier);
+					return FText::FromString(Level + (Pieces < MageItems::SlotCount
+						? FString::Printf(TEXT("Legendary T%d pieces worn: %d of %d"), Tier - 1, Pieces, MageItems::SlotCount) : FString()));
+				})
+			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[
+			SNew(SBox).WidthOverride(100.0f).HeightOverride(48.0f)
+			[
+				SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.IsEnabled_Lambda(IsOpen)
+				.OnClicked_Lambda([this, Tier]
+				{
+					if (GetController())
+					{
+						GetController()->ServerTravelTo(const_cast<AMageHuntingZone*>(FindZone(Tier)));
+						HUD->ClosePanel();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock).Font(Font(14)).Text_Lambda([IsOpen] { return IsOpen() ? LOCTEXT("Go", "Travel") : LOCTEXT("Closed", "Locked"); })
+					.ColorAndOpacity_Lambda([IsOpen] { return IsOpen() ? PaleGold : FLinearColor(0.4f, 0.4f, 0.42f); })
+				]
+			]
+		]
+	];
 }
 
 TSharedRef<SWidget> SMageHud::MakeCooking()

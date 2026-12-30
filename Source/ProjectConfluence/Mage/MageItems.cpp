@@ -1,7 +1,16 @@
 #include "MageItems.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
+#if UE_BUILD_SHIPPING
+	bool bEasyLoot = false;
+#else
+	bool bEasyLoot = true;
+	FAutoConsoleVariableRef EasyLootVariable(TEXT("Mage.EasyLoot"), bEasyLoot,
+		TEXT("Testing aid: every monster drops rare pieces or better, bosses drop legendary ones and fusions never fail"));
+#endif
+
 	struct FSlotInfo
 	{
 		const TCHAR* Name;
@@ -32,6 +41,8 @@ namespace
 		float Multiplier;
 		/** Chance that a common monster drops a piece of this rarity */
 		float DropChance;
+		/** The same, with Mage.EasyLoot */
+		float EasyDropChance;
 		/** Chance of fusing it into the next rarity, at crafting level 1 */
 		float FusionChance;
 		int32 FusionExperience;
@@ -39,11 +50,11 @@ namespace
 
 	// In the order of EMageRarity
 	const FRarityInfo Rarities[] = {
-		{ TEXT("Common"), FLinearColor(0.75f, 0.75f, 0.75f), 1.0f, 0.20f, 0.9f, 10 },
-		{ TEXT("Uncommon"), FLinearColor(0.08f, 0.6f, 0.08f), 1.5f, 0.10f, 0.7f, 20 },
-		{ TEXT("Rare"), FLinearColor(0.05f, 0.25f, 1.0f), 2.0f, 0.0f, 0.45f, 40 },
-		{ TEXT("Epic"), FLinearColor(0.45f, 0.06f, 0.85f), 3.0f, 0.0f, 0.25f, 80 },
-		{ TEXT("Legendary"), FLinearColor(1.0f, 0.55f, 0.03f), 4.0f, 0.0f, 0.0f, 0 },
+		{ TEXT("Common"), FLinearColor(0.75f, 0.75f, 0.75f), 1.0f, 0.20f, 0.0f, 0.9f, 10 },
+		{ TEXT("Uncommon"), FLinearColor(0.08f, 0.6f, 0.08f), 1.5f, 0.10f, 0.0f, 0.7f, 20 },
+		{ TEXT("Rare"), FLinearColor(0.05f, 0.25f, 1.0f), 2.0f, 0.0f, 0.4f, 0.45f, 40 },
+		{ TEXT("Epic"), FLinearColor(0.45f, 0.06f, 0.85f), 3.0f, 0.0f, 0.4f, 0.25f, 80 },
+		{ TEXT("Legendary"), FLinearColor(1.0f, 0.55f, 0.03f), 4.0f, 0.0f, 0.2f, 0.0f, 0 },
 	};
 	static_assert(UE_ARRAY_COUNT(Rarities) == static_cast<int32>(EMageRarity::Count));
 
@@ -52,6 +63,16 @@ namespace
 	{
 		return !Item.IsPiece() ? 0.0f : Rarities[static_cast<int32>(Item.Rarity)].Multiplier * (1.0f + 0.1f * ((Item.Tier - 1) * MageItems::MaxLevel + Item.Level - 1));
 	}
+}
+
+bool MageItems::IsEasyLoot()
+{
+	return bEasyLoot;
+}
+
+void MageItems::SetEasyLoot(bool bEasy)
+{
+	bEasyLoot = bEasy;
 }
 
 FString MageItems::GetSlotName(EMageItemSlot Slot)
@@ -96,13 +117,18 @@ EMageRarity MageItems::RollRarity(float Roll, float ChanceMultiplier)
 	float Chance = 0.0f;
 	for (int32 Index = UE_ARRAY_COUNT(Rarities) - 1; Index >= 0; --Index)
 	{
-		Chance += Rarities[Index].DropChance * ChanceMultiplier;
+		Chance += (bEasyLoot ? Rarities[Index].EasyDropChance : Rarities[Index].DropChance) * ChanceMultiplier;
 		if (Roll < Chance)
 		{
 			return static_cast<EMageRarity>(Index);
 		}
 	}
 	return EMageRarity::Count;
+}
+
+EMageRarity MageItems::GetBossRarity()
+{
+	return bEasyLoot ? EMageRarity::Legendary : EMageRarity::Uncommon;
 }
 
 FMageItem MageItems::GetFused(const FMageItem& Item)
@@ -119,7 +145,7 @@ float MageItems::GetFusionChance(EMageRarity Rarity, int32 CraftingLevel)
 {
 	// One more point per level
 	const float Chance = Rarities[static_cast<int32>(Rarity)].FusionChance;
-	return Chance > 0.0f ? FMath::Min(Chance + 0.01f * (CraftingLevel - 1), 1.0f) : 0.0f;
+	return Chance > 0.0f && bEasyLoot ? 1.0f : Chance > 0.0f ? FMath::Min(Chance + 0.01f * (CraftingLevel - 1), 1.0f) : 0.0f;
 }
 
 int32 MageItems::GetFusionExperience(EMageRarity Rarity)
