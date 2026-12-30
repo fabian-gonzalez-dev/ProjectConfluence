@@ -1249,6 +1249,96 @@ bool FMageFoodTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageShopTest, "Mage.Shop", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageShopTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+
+	// Monsters give half of their experience, also to those who no longer learn from them
+	const auto Kill = [&Test]<typename T>(T*, int32 Tier, int32 MaxLevel)
+	{
+		T* Enemy = Test.Spawn<T>(FVector(0.0f, 300.0f, 0.0f));
+		Enemy->JoinZone(Tier, MaxLevel);
+		MageCombat::ApplyDamage(nullptr, Enemy, 100000.0f);
+	};
+	TestEqual(TEXT("Starts with nothing"), State->GetGold(), 0);
+	Kill(static_cast<AMageSlime*>(nullptr), 1, 10);
+	TestEqual(TEXT("Gold of a slime"), State->GetGold(), 5);
+	Kill(static_cast<AMageSlime*>(nullptr), 2, 1);
+	TestEqual(TEXT("Three times as much in tier 2, without giving experience"), State->GetGold(), 20);
+	TestEqual(TEXT("Only the first one taught"), State->GetExperience(), 10);
+	Kill(static_cast<AMageChicken*>(nullptr), 1, 10);
+	TestEqual(TEXT("Animals have none"), State->GetGold(), 20);
+
+	// Buying
+	Player->ServerBuy_Implementation(EMageFood::RoastChicken);
+	TestEqual(TEXT("Only next to the shop"), State->GetFood(EMageFood::RoastChicken), 0);
+	Test.World->SpawnActor<AMageShop>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->ServerBuy_Implementation(EMageFood::RawChicken);
+	Player->ServerBuy_Implementation(static_cast<EMageFood>(200));
+	TestEqual(TEXT("Only sells dishes"), State->GetGold(), 20);
+	Player->ServerBuy_Implementation(EMageFood::RoastChicken);
+	TestEqual(TEXT("Has the dish"), State->GetFood(EMageFood::RoastChicken), 1);
+	TestEqual(TEXT("And paid for it"), State->GetGold(), 0);
+	Player->ServerBuy_Implementation(EMageFood::RoastChicken);
+	TestEqual(TEXT("Not without gold"), State->GetFood(EMageFood::RoastChicken), 1);
+	State->AddGold(100);
+	State->AddFood(EMageFood::RoastChicken, MageFood::MaxAmount - 1);
+	TestFalse(TEXT("Not if they cannot carry it"), State->Buy(EMageFood::RoastChicken));
+	TestEqual(TEXT("Which costs nothing"), State->GetGold(), 100);
+
+	// Selling
+	FMageItem Staff;
+	Staff.Level = 1;
+	FMageItem Better = Staff;
+	Better.Rarity = EMageRarity::Legendary;
+	Better.Tier = 2;
+	Better.Level = 10;
+	TestEqual(TEXT("Price of a common piece"), MageItems::GetPrice(Staff), 5);
+	TestEqual(TEXT("Price of one of the best"), MageItems::GetPrice(Better), 1710);
+	TestEqual(TEXT("Price of raw resources"), MageItems::GetPrice(FMageItem::MakeStack(EMageResource::Hide, 1, 50)), 50);
+	TestEqual(TEXT("Price of refined resources"), MageItems::GetPrice(FMageItem::MakeStack(EMageResource::Ingot, 3, 10)), 200);
+	TestEqual(TEXT("An empty space is worth nothing"), MageItems::GetPrice(FMageItem()), 0);
+
+	State->AddItem(Staff);
+	State->AddItem(FMageItem::MakeStack(EMageResource::Ore, 1, 30));
+	Player->ServerSell_Implementation(0, Better);
+	TestEqual(TEXT("Not if it is another piece"), State->GetGold(), 100);
+	Player->ServerSell_Implementation(0, Staff);
+	TestTrue(TEXT("Sells the piece"), State->GetBag()[0].IsEmpty() && State->GetGold() == 105);
+	Player->ServerSell_Implementation(0, Staff);
+	TestEqual(TEXT("Only once"), State->GetGold(), 105);
+	Player->ServerSell_Implementation(0, FMageItem());
+	Player->ServerSell_Implementation(-1, Staff);
+	TestEqual(TEXT("Nothing where there is nothing"), State->GetGold(), 105);
+	Player->ServerSell_Implementation(1, State->GetBag()[1]);
+	TestTrue(TEXT("Sells the whole stack"), State->GetBag()[1].IsEmpty() && State->GetGold() == 135);
+	State->AddItem(Staff);
+	Mage->SetActorLocation(FVector(-2000.0f, 0.0f, 0.0f));
+	Player->ServerSell_Implementation(0, Staff);
+	TestEqual(TEXT("Selling is also only next to the shop"), State->GetGold(), 135);
+
+	// Kept with the rest of the progress
+	const auto Restore = [&Test](int32 Gold)
+	{
+		AMagePlayerState* Saved = Test.World->SpawnActor<AMagePlayerState>();
+		Saved->Restore(1, 0, EMageClass::Fire, {}, {}, {}, {}, {}, EMagePetKind::LittleSlime, {}, Gold);
+		return Saved;
+	};
+	TestEqual(TEXT("Restored"), Restore(135)->GetGold(), 135);
+	TestEqual(TEXT("Never negative"), Restore(-5)->GetGold(), 0);
+	AMagePlayerState* Rich = Restore(MAX_int32);
+	Rich->AddGold(MAX_int32);
+	TestEqual(TEXT("Up to a maximum"), Rich->GetGold(), AMagePlayerState::MaxGold);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageExperienceTest, "Mage.Experience", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageExperienceTest::RunTest(const FString& Parameters)
 {
@@ -1896,9 +1986,10 @@ bool FMageInteractTest::RunTest(const FString& Parameters)
 		Test.World->SpawnActor<AMageSmelter>(Near, FRotator::ZeroRotator),
 		Test.World->SpawnActor<AMageWoodshop>(Near, FRotator::ZeroRotator),
 		Test.World->SpawnActor<AMageLoom>(Near, FRotator::ZeroRotator),
-		Test.World->SpawnActor<AMageTannery>(Near, FRotator::ZeroRotator) };
+		Test.World->SpawnActor<AMageTannery>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageShop>(Near, FRotator::ZeroRotator) };
 	const EMagePanel Panels[] = { EMagePanel::Upgrade, EMagePanel::Stash, EMagePanel::Cooking,
-		EMagePanel::Smelting, EMagePanel::Woodworking, EMagePanel::Weaving, EMagePanel::Leatherworking };
+		EMagePanel::Smelting, EMagePanel::Woodworking, EMagePanel::Weaving, EMagePanel::Leatherworking, EMagePanel::Shop };
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Stations); ++Index)
 	{
 		const FString Name = Stations[Index]->GetLabel();

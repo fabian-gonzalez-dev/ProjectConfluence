@@ -29,6 +29,9 @@ namespace MageFood
 	constexpr float HealingTime = 5.0f;
 	constexpr float MealCooldown = 30.0f;
 
+	/** In gold, of any dish at the shop */
+	constexpr int32 DishPrice = 20;
+
 	const EMageFood Dishes[] = { EMageFood::RoastChicken, EMageFood::GrilledMeat };
 
 	inline FString GetName(EMageFood Food)

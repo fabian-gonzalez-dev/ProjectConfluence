@@ -95,6 +95,17 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerCook(EMageFood Dish);
 
+	/** Needs the shop nearby, like the next one */
+	UFUNCTION(Server, Reliable)
+	void ServerBuy(EMageFood Dish);
+
+	/** Item is what the player sees there, so that a late click never sells another piece */
+	UFUNCTION(Server, Reliable)
+	void ServerSell(int32 BagIndex, const FMageItem& Item);
+
+	UFUNCTION(Client, Reliable)
+	void ClientSold(const FMageItem& Item, int32 Price);
+
 	UFUNCTION(Client, Reliable)
 	void ClientFoodFound(EMageFood Food);
 
@@ -122,6 +133,10 @@ public:
 	/** The same for food. E.g. GiveFood RawChicken 4 */
 	UFUNCTION(Exec)
 	void GiveFood(EMageFood Food, int32 Amount);
+
+	/** And for gold. E.g. GiveGold 500 */
+	UFUNCTION(Exec)
+	void GiveGold(int32 Amount);
 
 	/** Testing aid, never in the final game. Clicks on the closest name: a piece on the ground, a station, the altar, a portal or a place to gather */
 	UFUNCTION(Exec)
@@ -158,6 +173,7 @@ protected:
 private:
 
 	bool CanUseStash() const;
+	bool CanUseShop() const;
 
 	/** Interacts with what has its name at that point of the screen. False if there is nothing */
 	bool ClickNameAt(const FVector2D& Screen);
@@ -182,7 +198,7 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
 		const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food, const TArray<EMagePetKind>& Pets, EMagePetKind Pet,
-		const TArray<FMageItem>& Stash);
+		const TArray<FMageItem>& Stash, int32 Gold);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;

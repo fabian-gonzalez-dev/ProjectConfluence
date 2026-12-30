@@ -133,12 +133,12 @@ void AMagePlayerController::LoadProgress()
 		Progress->Pet = EMagePetKind::KingSlime;
 	}
 	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades, Progress->Food,
-		Progress->Pets, Progress->Pet, Progress->Stash);
+		Progress->Pets, Progress->Pet, Progress->Stash, Progress->Gold);
 }
 
 void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
 	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food,
-	const TArray<EMagePetKind>& Pets, EMagePetKind Pet, const TArray<FMageItem>& Stash)
+	const TArray<EMagePetKind>& Pets, EMagePetKind Pet, const TArray<FMageItem>& Stash, int32 Gold)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!State || State->IsRestored())
@@ -146,7 +146,7 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet, Stash);
+	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet, Stash, Gold);
 	MageClass = State->GetMageClass();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
@@ -161,7 +161,7 @@ void AMagePlayerController::SaveProgress()
 	if (!Progress || !State || !State->IsRestored()
 		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
 			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Stash == State->GetStash() && Progress->Trades == State->GetTrades()
-			&& Progress->Pets == State->GetPets() && Progress->Pet == State->GetPet() && Progress->Food == State->GetFood()))
+			&& Progress->Pets == State->GetPets() && Progress->Pet == State->GetPet() && Progress->Food == State->GetFood() && Progress->Gold == State->GetGold()))
 	{
 		return;
 	}
@@ -176,6 +176,7 @@ void AMagePlayerController::SaveProgress()
 	Progress->Pets = State->GetPets();
 	Progress->Pet = State->GetPet();
 	Progress->Food = State->GetFood();
+	Progress->Gold = State->GetGold();
 	UGameplayStatics::SaveGameToSlot(Progress, GetSaveSlot(), 0);
 }
 
@@ -183,6 +184,12 @@ bool AMagePlayerController::CanUseStash() const
 {
 	const AMageCharacter* Body = GetPawn<AMageCharacter>();
 	return Body && Body->IsAlive() && AMageStation::IsNear<AMageStashStation>(Body);
+}
+
+bool AMagePlayerController::CanUseShop() const
+{
+	const AMageCharacter* Body = GetPawn<AMageCharacter>();
+	return Body && Body->IsAlive() && AMageStation::IsNear<AMageShop>(Body);
 }
 
 void AMagePlayerController::ServerSortItems_Implementation(EMageStorage Storage)
@@ -622,6 +629,38 @@ void AMagePlayerController::ServerCook_Implementation(EMageFood Dish)
 	}
 }
 
+void AMagePlayerController::ServerBuy_Implementation(EMageFood Dish)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (State && CanUseShop() && State->Buy(Dish))
+	{
+		ClientFoodFound(Dish);
+	}
+}
+
+void AMagePlayerController::ServerSell_Implementation(int32 BagIndex, const FMageItem& Item)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (!State || !CanUseShop() || !State->GetBag().IsValidIndex(BagIndex) || !(State->GetBag()[BagIndex] == Item))
+	{
+		return;
+	}
+
+	if (const int32 Price = State->Sell(BagIndex))
+	{
+		ClientSold(Item, Price);
+	}
+}
+
+void AMagePlayerController::ClientSold_Implementation(const FMageItem& Item, int32 Price)
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		const FString Name = MageItems::GetName(Item) + (Item.IsStack() ? FString::Printf(TEXT(" x%d"), Item.Amount) : FString());
+		HUD->ShowNotice(FString::Printf(TEXT("Sold %s: +%d gold"), *Name, Price), FLinearColor(1.0f, 0.75f, 0.2f));
+	}
+}
+
 void AMagePlayerController::ClientFoodFound_Implementation(EMageFood Food)
 {
 	if (AMageHUD* HUD = GetHUD<AMageHUD>())
@@ -637,6 +676,16 @@ void AMagePlayerController::GiveFood(EMageFood Food, int32 Amount)
 	if (HasAuthority() && State && Food < EMageFood::Count && Amount > 0)
 	{
 		State->AddFood(Food, Amount);
+	}
+#endif
+}
+
+void AMagePlayerController::GiveGold(int32 Amount)
+{
+#if !UE_BUILD_SHIPPING
+	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		State->AddGold(Amount);
 	}
 #endif
 }

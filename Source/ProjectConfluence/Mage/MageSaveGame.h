@@ -49,4 +49,7 @@ public:
 
 	UPROPERTY()
 	TArray<int32> Food;
+
+	UPROPERTY()
+	int32 Gold = 0;
 };

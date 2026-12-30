@@ -124,7 +124,7 @@ Controls:
 | Left click on the name of the altar, the stash or a station | Use it, from up to 3 m away. From farther away, the mage walks there and uses it on arrival, except the altar, which needs another click. Moving with WASD cancels the walk |
 | R | Eat |
 | Hold the left click on a piece, in the inventory | Drag it to another space |
-| Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off. Resources are also sent to the stash, or to the Upgrade tab of the crafting station |
+| Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off. Resources are also sent to the stash, or to the Upgrade tab of the crafting station. With the shop open, pieces and resources of the bag are sold |
 | Left click on the name of a portal | In the city, choose a hunting zone. In a hunting zone, go back to the city. From farther away, the mage walks there first. Walking into the portal does the same |
 | I, K, C | Open the inventory, skills or character window |
 | Esc | Close the open window |
@@ -134,12 +134,12 @@ Interface:
 
 - Bottom left: life and mana, as two spheres that empty.
 - Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana. Next to them, the food with its key, amount and cooldown.
-- Bottom right: buttons for inventory, skills and character.
+- Bottom right: buttons for inventory, skills and character, with the gold above them. With the inventory open, the gold is shown next to the bag.
 - The inventory takes the whole right side of the screen and has two tabs:
   - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Resources share the bag with the pieces, and show their amount. Every space shows the tier in its corner. Hovering over a piece shows a card with its tier, level, power, stat and what is worn in its place. A piece is dragged to any space where it fits, and if there was another one they change places. A click without dragging does nothing, and Shift + right click destroys a piece of the bag.
   - Cosmetics: for now, only the skin of the pet.
 - The skills window has every skill with its level and values, in four groups: combat, gathering, refining and crafting. Combat abilities have no level of their own: the one shown is that of the mage.
-- The stash and the crafting station open next to the inventory, so that pieces can be dragged between them.
+- The stash, the crafting station and the shop open next to the inventory, so that pieces can be dragged between them.
 - The crafting station has two tabs: Upgrade, to go up a level, and Fusion, to improve the rarity. The chosen piece stays when changing between them.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
@@ -181,7 +181,7 @@ These are the values in tier 1. In a zone of tier N they are multiplied by 2N - 
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag, equipment, stash, secondary skills, food and pets are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag, equipment, stash, secondary skills, food, gold and pets are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -316,7 +316,7 @@ Yes. A pet follows its owner, does not fight, and picks up their pieces within 1
 
 **How is food obtained?**
 
-Monsters do not drop it: it is cooked at a station in the city, with ingredients from harmless animals that live in the hunting zones.
+Monsters do not drop it: it is cooked at a station in the city, with ingredients from harmless animals that live in the hunting zones. The dishes can also be bought at the shop.
 
 | Zone | Animal | Ingredient | Dish (2 ingredients) |
 | --- | --- | --- | --- |
@@ -337,6 +337,32 @@ Monsters do not drop it: it is cooked at a station in the city, with ingredients
 **How many rarity levels will items have?**
 
 Five: common, uncommon, rare, epic and legendary.
+
+**What is the currency, and how is it obtained?**
+
+Gold, the main currency. It is obtained by killing monsters, and by selling resources and pieces at the shop in the city.
+
+- Monsters give half of their XP in gold, rounded up: 5 a slime, 15 a beetle, 100 a boss. Like the XP, it is multiplied by 2N - 1 in a zone of tier N.
+- Every living player within 30 m receives all of it, right away: there is nothing to pick up. Unlike the XP, it is also given to those who have reached the highest level of the zone. Animals give none.
+- Dying does not take away gold.
+
+What the shop buys and sells:
+
+| | Price in tier 1 |
+| --- | --- |
+| Buys: raw resource | 1 each |
+| Buys: refined resource | 4 each |
+| Buys: common piece | 5 |
+| Buys: uncommon piece | 15 |
+| Buys: rare piece | 45 |
+| Buys: epic piece | 120 |
+| Buys: legendary piece | 300 |
+| Sells: roast chicken or grilled meat | 20 |
+
+- What it buys is also multiplied by 2N - 1 for tier N, and each level of a piece above the first adds 10 %. Dishes always cost the same.
+- To sell, drag a piece or a stack from the bag to the shop, or press Ctrl + click on it. A stack is sold whole.
+- What is sold cannot be bought back. What is worn cannot be sold without taking it off first.
+- Food and ingredients cannot be sold, for now.
 
 ## World
 
@@ -362,7 +388,7 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 - Each hunting zone has its own portal back to the city.
 - The four refining stations are next to the portal, where players arrive with what they gathered: the smelter and the woodshop on the left of the path, and the loom and the tannery on the right.
 - The stash is on the left of the fountain, with the crafting and cooking stations just below it.
-- The altar where elements are combined is on the right of the fountain.
+- The altar where elements are combined is on the right of the fountain, with the shop just below it.
 - Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
@@ -377,7 +403,7 @@ Pieces of the tier of the zone or a higher one also count, whatever their rarity
 
 _Pending: themes of tiers 6 to 10._
 
-_Pending: which other services the city will have (shops, characters)._
+_Pending: which other services the city will have (characters)._
 
 **How many hours of content do you want in the first version?**
 

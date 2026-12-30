@@ -46,15 +46,17 @@ namespace
 		/** Chance of fusing it into the next rarity, at crafting level 1 */
 		float FusionChance;
 		int32 FusionExperience;
+		/** Gold for a piece of tier 1 and level 1 */
+		int32 Price;
 	};
 
 	// In the order of EMageRarity
 	const FRarityInfo Rarities[] = {
-		{ TEXT("Common"), FLinearColor(0.75f, 0.75f, 0.75f), 1.0f, 0.20f, 0.0f, 0.9f, 10 },
-		{ TEXT("Uncommon"), FLinearColor(0.08f, 0.6f, 0.08f), 1.5f, 0.10f, 0.0f, 0.7f, 20 },
-		{ TEXT("Rare"), FLinearColor(0.05f, 0.25f, 1.0f), 2.0f, 0.0f, 0.4f, 0.45f, 40 },
-		{ TEXT("Epic"), FLinearColor(0.45f, 0.06f, 0.85f), 3.0f, 0.0f, 0.4f, 0.25f, 80 },
-		{ TEXT("Legendary"), FLinearColor(1.0f, 0.55f, 0.03f), 4.0f, 0.0f, 0.2f, 0.0f, 0 },
+		{ TEXT("Common"), FLinearColor(0.75f, 0.75f, 0.75f), 1.0f, 0.20f, 0.0f, 0.9f, 10, 5 },
+		{ TEXT("Uncommon"), FLinearColor(0.08f, 0.6f, 0.08f), 1.5f, 0.10f, 0.0f, 0.7f, 20, 15 },
+		{ TEXT("Rare"), FLinearColor(0.05f, 0.25f, 1.0f), 2.0f, 0.0f, 0.4f, 0.45f, 40, 45 },
+		{ TEXT("Epic"), FLinearColor(0.45f, 0.06f, 0.85f), 3.0f, 0.0f, 0.4f, 0.25f, 80, 120 },
+		{ TEXT("Legendary"), FLinearColor(1.0f, 0.55f, 0.03f), 4.0f, 0.0f, 0.2f, 0.0f, 0, 300 },
 	};
 	static_assert(UE_ARRAY_COUNT(Rarities) == static_cast<int32>(EMageRarity::Count));
 
@@ -109,6 +111,18 @@ FString MageItems::DescribeValue(const FMageItem& Item)
 int32 MageItems::GetPower(const FMageItem& Item)
 {
 	return FMath::RoundToInt(10.0f * GetScale(Item));
+}
+
+int32 MageItems::GetPrice(const FMageItem& Item)
+{
+	// Like the experience and the gold of the monsters of each tier
+	const int32 TierScale = 2 * Item.Tier - 1;
+	if (Item.IsStack())
+	{
+		return Item.Amount * TierScale * (MageResources::IsRaw(Item.Resource) ? MageResources::RawPrice : MageResources::RefinedPrice);
+	}
+	// A tenth more per level
+	return Item.IsPiece() ? Rarities[static_cast<int32>(Item.Rarity)].Price * TierScale * (9 + Item.Level) / 10 : 0;
 }
 
 EMageRarity MageItems::RollRarity(float Roll, float ChanceMultiplier)

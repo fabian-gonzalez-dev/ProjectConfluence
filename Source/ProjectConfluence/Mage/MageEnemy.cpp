@@ -186,6 +186,7 @@ void AMageEnemy::OnDied()
 			DropLoot(Player);
 			State->UnlockPet(GetPet());
 			State->AddExperience(ExperienceReward, MaxPlayerLevel);
+			State->AddGold(GetGoldReward());
 		}
 	}
 

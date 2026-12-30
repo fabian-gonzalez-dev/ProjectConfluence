@@ -280,6 +280,7 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 	{
 		LoadIcon(MageResources::GetName(static_cast<EMageResource>(Index)));
 	}
+	LoadIcon(TEXT("Gold"));
 	LoadIcon(TEXT("Backdrop"), FVector2f(596.0f, 472.0f));
 	LoadIcon(TEXT("FusionBackdrop"), FVector2f(440.0f, 480.0f));
 	LoadIcon(TEXT("UpgradeBackdrop"), FVector2f(440.0f, 480.0f));
@@ -337,6 +338,11 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Weaving", "Weaving"), EMagePanel::Weaving, MakeRefining(EMageTrade::Weaving)) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Leatherworking", "Leatherworking"), EMagePanel::Leatherworking, MakeRefining(EMageTrade::Leatherworking)) ]
 			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 0.0f, 0.0f, 8.0f)
+			[
+				SNew(SBorder).BorderImage(&SlotFrame).Padding(12.0f, 5.0f).Visibility(EVisibility::HitTestInvisible)
+				[ MakeGold() ]
+			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 			[
 				SNew(SHorizontalBox)
@@ -359,6 +365,7 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 			.Visibility(EVisibility::SelfHitTestInvisible)
 			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("CraftingStation", "Crafting Station"), EMagePanel::Upgrade, MakeCrafting(), CraftingWidth) ]
 			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("Stash", "Stash"), EMagePanel::Stash, MakeStash(), StashWidth) ]
+			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("Shop", "Shop"), EMagePanel::Shop, MakeShop()) ]
 		]
 
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
@@ -584,7 +591,7 @@ bool SMageHud::IsWindowOpen() const
 float SMageHud::GetCoveredFraction() const
 {
 	const float Width = GetTickSpaceGeometry().GetLocalSize().X;
-	const float Covered = !IsWindowOpen() ? 0.0f : WindowWidth + (IsCrafting() ? PanelGap + CraftingWidth : IsStashOpen() ? PanelGap + StashWidth : 0.0f);
+	const float Covered = !IsWindowOpen() ? 0.0f : WindowWidth + (IsCrafting() ? PanelGap + CraftingWidth : IsStashOpen() ? PanelGap + StashWidth : IsShopOpen() ? PanelGap + PanelWidth : 0.0f);
 	return Width > 0.0f ? FMath::Min(Covered / Width, 1.0f) : 0.0f;
 }
 
@@ -729,6 +736,8 @@ TSharedRef<SWidget> SMageHud::MakeStorage(const FText& Label, EMageStorage Stora
 					return FText::Format(INVTEXT("{0}   {1} / {2}"), Label, Used, Size);
 				})
 			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
+			[ Storage == EMageStorage::Bag ? MakeGold() : SNullWidget::NullWidget ]
 			+ SHorizontalBox::Slot().AutoWidth()[ Buttons ]
 		]
 		+ SVerticalBox::Slot().AutoHeight()[ Grid ];
@@ -998,6 +1007,7 @@ void SMageHud::DescribeItem(int32 Index, EMageStorage Storage)
 	const FText Send = IsCrafting() ? LOCTEXT("FuseClick", "Ctrl + click to place it or take it out")
 		: Storage == EMageStorage::Stash ? LOCTEXT("StashClick", "Ctrl + click to take it to the bag")
 		: IsStashOpen() ? LOCTEXT("StoreClick", "Ctrl + click to take it to the stash")
+		: IsShopOpen() && !bEquipment ? FText::Format(LOCTEXT("SellClick", "Ctrl + click to sell it for {0} gold"), MageItems::GetPrice(Item))
 		: bEquipment ? LOCTEXT("WornClick", "Ctrl + click to take it off") : LOCTEXT("BagClick", "Ctrl + click to put it on");
 	Details.Help = FText::Format(INVTEXT("{0}\n{1}{2}"), LOCTEXT("DragHelp", "Hold the left click to drag it"), Send,
 		Storage == EMageStorage::Bag ? LOCTEXT("DestroyClick", "\nShift + right click to destroy it") : FText::GetEmpty());
@@ -1038,6 +1048,7 @@ void SMageHud::DescribeStack(const FMageItem& Stack, EMageStorage Storage)
 	}
 	Details.Help = FText::Format(INVTEXT("{0}{1}{2}"), LOCTEXT("StackDragHelp", "Hold the left click to drag it"),
 		Storage == EMageStorage::Stash ? LOCTEXT("StackTake", "\nCtrl + click to take it to the bag") : IsStashOpen() ? LOCTEXT("StackStore", "\nCtrl + click to take it to the stash")
+			: IsShopOpen() ? FText::Format(LOCTEXT("StackSell", "\nCtrl + click to sell them all for {0} gold"), MageItems::GetPrice(Stack))
 			: IsUpgrading() && HUD->IsUpgradeResource(Stack) ? LOCTEXT("StackPlace", "\nCtrl + click to place it or take it out") : FText::GetEmpty(),
 		Storage == EMageStorage::Bag ? LOCTEXT("StackDestroy", "\nShift + right click to destroy it") : FText::GetEmpty());
 }
@@ -1093,6 +1104,109 @@ FString SMageHud::GetPetIcon(EMagePetKind Kind)
 TSharedRef<SWidget> SMageHud::MakeStash()
 {
 	return MakeStorage(LOCTEXT("Stored", "Stored"), EMageStorage::Stash, MageItems::StashSize);
+}
+
+TSharedRef<SWidget> SMageHud::MakeGold()
+{
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+		[ SNew(SBox).WidthOverride(22.0f).HeightOverride(22.0f)[ SNew(SMageIcon).Image(GetIcon(TEXT("Gold"))) ] ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+		[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text_Lambda([this] { return FText::AsNumber(GetState() ? GetState()->GetGold() : 0); }) ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeShop()
+{
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
+		[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("ShopBuy", "Buy")) ];
+	for (const EMageFood Dish : MageFood::Dishes)
+	{
+		List->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).WidthOverride(56.0f).HeightOverride(56.0f)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+					+ SOverlay::Slot().Padding(6.0f)[ SNew(SMageIcon).Image(GetIcon(GetFoodIcon(Dish))) ]
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(12.0f, 0.0f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Font(Font(13)).Text(FText::FromString(MageFood::GetName(Dish))) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+					.Text_Lambda([this, Dish] { return FText::Format(LOCTEXT("ShopCarried", "You have {0}"), GetFood(Dish)); })
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(100.0f).HeightOverride(44.0f)
+				[
+					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.IsEnabled_Lambda([this, Dish] { return GetState() && GetState()->CanBuy(Dish); })
+					.OnClicked_Lambda([this, Dish]
+					{
+						if (GetController())
+						{
+							GetController()->ServerBuy(Dish);
+						}
+						return FReply::Handled();
+					})
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+						[ SNew(SBox).WidthOverride(20.0f).HeightOverride(20.0f)[ SNew(SMageIcon).Image(GetIcon(TEXT("Gold"))) ] ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text(FText::AsNumber(MageFood::DishPrice)) ]
+					]
+				]
+			]
+		];
+	}
+
+	List->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 10.0f)
+	[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("ShopSell", "Sell")) ];
+	List->AddSlot().AutoHeight()
+	[
+		SNew(SBox).HeightOverride(120.0f)
+		[
+			SNew(SMageCell).Highlight(&HighlightFrame)
+			.OnPressed([](const FPointerEvent&) {})
+			// What is worn has to be taken off first, so that it is never sold by mistake
+			.CanDrop([](const FMageItemDrag& Dragged) { return Dragged.From == EMageStorage::Bag; })
+			.OnDropped([this](const FMageItemDrag& Dragged) { SellItem(Dragged.Index, Dragged.Item); })
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(12, false)).Justification(ETextJustify::Center)
+					.Text_Lambda([this]
+					{
+						const TSharedPtr<FMageItemDrag> Dragged = Drag.Pin();
+						return Dragged && Dragged->From == EMageStorage::Bag
+							? FText::Format(LOCTEXT("SellDrop", "Drop it here to sell it\nfor {0} gold"), MageItems::GetPrice(Dragged->Item))
+							: LOCTEXT("SellHelp", "Drag pieces or resources here from the bag,\nor press Ctrl + click on them.\nThey cannot be bought back");
+					})
+				]
+			]
+		]
+	];
+	return List;
+}
+
+void SMageHud::SellItem(int32 BagIndex, const FMageItem& Item)
+{
+	if (GetController())
+	{
+		GetController()->ServerSell(BagIndex, Item);
+	}
 }
 
 TSharedRef<SWidget> SMageHud::MakeFusionSlot(int32 Place)
@@ -1673,6 +1787,11 @@ bool SMageHud::IsStashOpen() const
 	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Stash;
 }
 
+bool SMageHud::IsShopOpen() const
+{
+	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Shop;
+}
+
 FMageItem SMageHud::GetMainItem() const
 {
 	return HUD.IsValid() ? GetItem(HUD->GetMainIndex(), HUD->IsMainWorn() ? EMageStorage::Equipment : EMageStorage::Bag) : FMageItem();
@@ -1873,6 +1992,11 @@ void SMageHud::SendItem(int32 Index, EMageStorage Storage)
 		return;
 	}
 
+	if (IsShopOpen() && Storage == EMageStorage::Bag)
+	{
+		SellItem(Index, Item);
+		return;
+	}
 	// The resources cannot be worn
 	if (Item.IsStack() && !IsStashOpen() && !IsUpgrading())
 	{

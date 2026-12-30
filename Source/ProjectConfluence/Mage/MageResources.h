@@ -30,6 +30,10 @@ namespace MageResources
 	/** How many fit in one space of the bag */
 	constexpr int32 StackSize = 50;
 
+	/** In gold, of each one of tier 1 */
+	constexpr int32 RawPrice = 1;
+	constexpr int32 RefinedPrice = 4;
+
 	FString GetName(EMageResource Resource);
 	FLinearColor GetColor(EMageResource Resource);
 

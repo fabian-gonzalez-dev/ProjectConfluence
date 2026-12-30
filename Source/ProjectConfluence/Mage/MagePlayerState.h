@@ -34,7 +34,8 @@ public:
 	/** Server only. Puts back what the player had saved on their computer */
 	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
 		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {}, const TArray<int32>& SavedFood = {},
-		const TArray<EMagePetKind>& SavedPets = {}, EMagePetKind SavedPet = EMagePetKind::LittleSlime, const TArray<FMageItem>& SavedStash = {});
+		const TArray<EMagePetKind>& SavedPets = {}, EMagePetKind SavedPet = EMagePetKind::LittleSlime, const TArray<FMageItem>& SavedStash = {},
+		int32 SavedGold = 0);
 
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
@@ -107,6 +108,13 @@ public:
 
 	bool CanCook(EMageFood Dish) const;
 
+	/** What is spent at the shop. Obtained from monsters and by selling */
+	int32 GetGold() const { return Gold; }
+	static constexpr int32 MaxGold = 999999999;
+
+	/** Whether the shop has it, they can pay for it and they can carry it */
+	bool CanBuy(EMageFood Dish) const;
+
 	/** Every one they have, in the order they got them */
 	const TArray<EMagePetKind>& GetPets() const { return Pets; }
 	bool HasPet(EMagePetKind Kind) const { return Pets.Contains(Kind); }
@@ -120,6 +128,10 @@ public:
 	/** False if they cannot carry more */
 	bool AddFood(EMageFood Kind, int32 Amount);
 	bool Cook(EMageFood Dish);
+	void AddGold(int32 Amount);
+	bool Buy(EMageFood Dish);
+	/** A piece or a whole stack. Returns the gold obtained, or zero if there was nothing */
+	int32 Sell(int32 BagIndex);
 	/** Spends a dish. False if there is none */
 	bool TakeDish();
 
@@ -170,6 +182,9 @@ private:
 
 	UPROPERTY(Replicated)
 	TArray<int32> Food;
+
+	UPROPERTY(Replicated)
+	int32 Gold = 0;
 
 	UPROPERTY(Replicated)
 	TArray<FMageTradeProgress> Trades;

@@ -124,6 +124,28 @@ AMageTannery::AMageTannery()
 	AddPart(TEXT("Water"), MageVisuals::Cylinder, FVector(-55.0f, 0.0f, 76.0f), FVector(0.78f, 0.78f, 0.03f), FLinearColor(0.25f, 0.12f, 0.04f));
 }
 
+AMageShop::AMageShop()
+{
+	Label = TEXT("Shop");
+	Panel = EMagePanel::Shop;
+
+	const FLinearColor Wood(0.3f, 0.15f, 0.06f);
+	const FLinearColor Gold(1.0f, 0.6f, 0.08f);
+	AddPart(TEXT("Counter"), MageVisuals::Cube, FVector(-35.0f, 0.0f, 55.0f), FVector(0.7f, 2.0f, 0.7f), Wood);
+	AddPart(TEXT("LeftPost"), MageVisuals::Cube, FVector(60.0f, -90.0f, 110.0f), FVector(0.12f, 0.12f, 2.0f), Wood);
+	AddPart(TEXT("RightPost"), MageVisuals::Cube, FVector(60.0f, 90.0f, 110.0f), FVector(0.12f, 0.12f, 2.0f), Wood);
+	// Behind the counter, so that what is on it can be seen from above
+	for (int32 Index = 0; Index < 5; ++Index)
+	{
+		AddPart(*FString::Printf(TEXT("Awning%d"), Index), MageVisuals::Cube, FVector(60.0f, (Index - 2) * 44.0f, 214.0f), FVector(1.0f, 0.44f, 0.1f),
+			Index % 2 == 0 ? FLinearColor(0.7f, 0.05f, 0.04f) : FLinearColor(0.9f, 0.85f, 0.75f));
+	}
+	AddPart(TEXT("Chicken"), MageVisuals::Cylinder, FVector(-35.0f, -60.0f, 96.0f), FVector(0.4f, 0.4f, 0.14f), FLinearColor(0.8f, 0.4f, 0.1f));
+	AddPart(TEXT("Meat"), MageVisuals::Cylinder, FVector(-35.0f, -10.0f, 96.0f), FVector(0.35f, 0.35f, 0.12f), FLinearColor(0.4f, 0.1f, 0.05f));
+	AddPart(TEXT("Coins0"), MageVisuals::Cylinder, FVector(-45.0f, 45.0f, 98.0f), FVector(0.2f, 0.2f, 0.16f), Gold);
+	AddPart(TEXT("Coins1"), MageVisuals::Cylinder, FVector(-30.0f, 70.0f, 95.0f), FVector(0.2f, 0.2f, 0.1f), Gold);
+}
+
 AMageCookingStation::AMageCookingStation()
 {
 	Label = TEXT("Cooking Station");

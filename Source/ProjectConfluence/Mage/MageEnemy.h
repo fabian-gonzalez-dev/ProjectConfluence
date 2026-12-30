@@ -94,6 +94,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	int32 ExperienceReward = 10;
 
+	/** For each player that is near too, whatever their level. Half of the experience, so it also grows with the tier */
+	int32 GetGoldReward() const { return (ExperienceReward + 1) / 2; }
+
 	/** Multiplies the chance of dropping equipment, which each player rolls separately */
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float LootMultiplier = 1.0f;

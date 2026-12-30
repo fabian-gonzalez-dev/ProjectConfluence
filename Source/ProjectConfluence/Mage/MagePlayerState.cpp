@@ -28,6 +28,7 @@ void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Stash, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Trades, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Food, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMagePlayerState, Gold, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Pets, COND_OwnerOnly);
 }
 
@@ -61,7 +62,7 @@ void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
 
 void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
 	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment, const TArray<FMageTradeProgress>& SavedTrades, const TArray<int32>& SavedFood,
-	const TArray<EMagePetKind>& SavedPets, EMagePetKind SavedPet, const TArray<FMageItem>& SavedStash)
+	const TArray<EMagePetKind>& SavedPets, EMagePetKind SavedPet, const TArray<FMageItem>& SavedStash, int32 SavedGold)
 {
 	if (!HasAuthority() || bRestored)
 	{
@@ -95,6 +96,7 @@ void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageCla
 	{
 		Food[Index] = FMath::Clamp(SavedFood[Index], 0, MageFood::MaxAmount);
 	}
+	Gold = FMath::Clamp(SavedGold, 0, MaxGold);
 	for (const EMagePetKind Kind : SavedPets)
 	{
 		if (Kind < EMagePetKind::Count)
@@ -149,6 +151,44 @@ bool AMagePlayerState::Cook(EMageFood Dish)
 	Food[static_cast<int32>(MageFood::GetIngredient(Dish))] -= MageFood::IngredientsPerDish;
 	Trades[static_cast<int32>(EMageTrade::Cooking)].Add(MageFood::CookingExperience);
 	return AddFood(Dish, 1);
+}
+
+void AMagePlayerState::AddGold(int32 Amount)
+{
+	if (HasAuthority() && Amount > 0)
+	{
+		Gold += FMath::Min(Amount, MaxGold - Gold);
+		ForceNetUpdate();
+	}
+}
+
+bool AMagePlayerState::CanBuy(EMageFood Dish) const
+{
+	return MageFood::GetIngredient(Dish) != EMageFood::Count && Gold >= MageFood::DishPrice && GetFood(Dish) < MageFood::MaxAmount;
+}
+
+bool AMagePlayerState::Buy(EMageFood Dish)
+{
+	if (!HasAuthority() || !CanBuy(Dish))
+	{
+		return false;
+	}
+
+	Gold -= MageFood::DishPrice;
+	return AddFood(Dish, 1);
+}
+
+int32 AMagePlayerState::Sell(int32 BagIndex)
+{
+	const int32 Price = Bag.IsValidIndex(BagIndex) ? MageItems::GetPrice(Bag[BagIndex]) : 0;
+	if (!HasAuthority() || Price <= 0)
+	{
+		return 0;
+	}
+
+	DestroyItem(BagIndex);
+	AddGold(Price);
+	return Price;
 }
 
 bool AMagePlayerState::TakeDish()

@@ -79,6 +79,11 @@ private:
 	/** Icon, amount in the bag and name */
 	TSharedRef<SWidget> MakeResource(EMageResource Resource, int32 Tier);
 	TSharedRef<SWidget> MakeStash();
+	/** The dishes to buy, and where to drop what is sold */
+	TSharedRef<SWidget> MakeShop();
+	/** A coin and how many the player has */
+	TSharedRef<SWidget> MakeGold();
+	void SellItem(int32 BagIndex, const FMageItem& Item);
 	/** All the spaces of the bag or the stash, with how many are used and the button that sorts them */
 	TSharedRef<SWidget> MakeStorage(const FText& Label, EMageStorage Storage, int32 Size);
 	void MoveAllItems(bool bToStash);
@@ -105,6 +110,7 @@ private:
 	bool IsUpgrading() const;
 	bool IsFusing() const;
 	bool IsStashOpen() const;
+	bool IsShopOpen() const;
 	bool CanFuse() const;
 	FText DescribeFusion() const;
 	/** Card about what is under the cursor */

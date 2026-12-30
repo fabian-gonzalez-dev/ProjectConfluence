@@ -124,6 +124,9 @@ namespace MageItems
 
 	int32 GetPower(const FMageItem& Item);
 
+	/** Gold that the shop gives for a piece, or for a whole stack. Zero for an empty space */
+	int32 GetPrice(const FMageItem& Item);
+
 	/** Roll goes from 0 to 1. Returns Count when nothing falls. From rare up they are only obtained by fusing */
 	EMageRarity RollRarity(float Roll, float ChanceMultiplier);
 

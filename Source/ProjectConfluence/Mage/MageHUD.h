@@ -28,6 +28,8 @@ enum class EMagePanel : uint8
 	Cooking,
 	/** Only next to the stash */
 	Stash,
+	/** Only next to the shop */
+	Shop,
 	/** Only next to the station of each refining skill */
 	Smelting,
 	Woodworking,
@@ -55,7 +57,7 @@ public:
 	bool IsCrafting() const { return Panel == EMagePanel::Upgrade || Panel == EMagePanel::Fusion; }
 
 	/** Whether the pieces are on screen: alone, or with the station they can be taken to */
-	bool IsBagOpen() const { return Panel == EMagePanel::Inventory || IsCrafting() || Panel == EMagePanel::Stash; }
+	bool IsBagOpen() const { return Panel == EMagePanel::Inventory || IsCrafting() || Panel == EMagePanel::Stash || Panel == EMagePanel::Shop; }
 
 	/** Whether the window on the right is open, in any of its tabs */
 	bool IsWindowOpen() const { return IsBagOpen() || Panel == EMagePanel::Cosmetics; }

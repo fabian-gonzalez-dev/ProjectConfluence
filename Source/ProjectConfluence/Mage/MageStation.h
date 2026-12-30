@@ -127,6 +127,17 @@ public:
 	AMageTannery();
 };
 
+/** Where dishes are bought, and pieces and resources are sold. A market stall with an awning */
+UCLASS()
+class AMageShop : public AMageStation
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageShop();
+};
+
 /** Where ingredients become dishes. A pot over a fire, with a table */
 UCLASS()
 class AMageCookingStation : public AMageStation
