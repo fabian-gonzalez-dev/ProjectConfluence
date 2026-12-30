@@ -1510,6 +1510,74 @@ bool FMageStashTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageInteractTest, "Mage.Interact", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageInteractTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	const FVector Start = Mage->GetActorLocation();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = Test.World->SpawnActor<AMagePlayerState>();
+	Player->Possess(Mage);
+	Player->ClientSetHUD_Implementation(AMageHUD::StaticClass());
+	AMageHUD* HUD = Player->GetHUD<AMageHUD>();
+	if (!TestNotNull(TEXT("Has a HUD"), HUD))
+	{
+		return false;
+	}
+
+	const FVector Near(200.0f, 0.0f, 0.0f);
+	AMageStation* Stations[] = {
+		Test.World->SpawnActor<AMageCraftingStation>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageStashStation>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageCookingStation>(Near, FRotator::ZeroRotator) };
+	const EMagePanel Panels[] = { EMagePanel::Fusion, EMagePanel::Stash, EMagePanel::Cooking };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Stations); ++Index)
+	{
+		const FString Name = Stations[Index]->GetLabel();
+		Player->Interact(Stations[Index]);
+		TestTrue(Name + TEXT(": opens"), HUD->GetPanel() == Panels[Index]);
+		Player->Interact(Stations[Index]);
+		TestTrue(Name + TEXT(": a double click leaves it open"), HUD->GetPanel() == Panels[Index]);
+		TestTrue(Name + TEXT(": closes"), HUD->ClosePanel() && HUD->GetPanel() == EMagePanel::None);
+	}
+	TestFalse(TEXT("Nothing left to close"), HUD->ClosePanel());
+
+	// From far away it walks there, around whatever is in the way
+	AMageStation* Stash = Stations[1];
+	Stash->SetActorLocation(FVector(1500.0f, 0.0f, 0.0f));
+	Test.AddBlock(FVector(700.0f, 0.0f, 0.0f), FVector(200.0f, 500.0f, 400.0f));
+	Player->Interact(Stash);
+	TestTrue(TEXT("Not from far away"), HUD->GetPanel() == EMagePanel::None);
+	Test.Advance(6.0f);
+	TestTrue(TEXT("Walks to the stash"), Stash->IsInReach(Mage));
+	TestTrue(TEXT("Opens it on arrival"), HUD->GetPanel() == EMagePanel::Stash);
+	HUD->ClosePanel();
+
+	const auto Return = [&] { Mage->GetCharacterMovement()->StopMovementImmediately(); Mage->SetActorLocation(Start); };
+	Return();
+	Player->Interact(Stash);
+	Test.Advance(0.3f);
+	TestTrue(TEXT("On its way"), Mage->GetActorLocation().X > 30.0);
+	Mage->AddMovementInput(FVector::BackwardVector);
+	Test.Advance(6.0f);
+	TestTrue(TEXT("Moving by hand cancels it"), !Stash->IsInReach(Mage) && HUD->GetPanel() == EMagePanel::None);
+
+	// The altar needs another click once there
+	Return();
+	AMageAltar* Altar = Test.World->SpawnActor<AMageAltar>(FVector(-1500.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->GetPlayerState<AMagePlayerState>()->AddExperience(50 + 100 + 150 + 200, 10);
+	Mage->ChooseClass(EMageClass::Water);
+	Player->Interact(Altar);
+	Test.Advance(5.0f);
+	TestTrue(TEXT("Walks to the altar without using it"), Altar->IsInReach(Mage) && Mage->GetMageClass() == EMageClass::Water);
+	Player->Interact(Altar);
+	TestTrue(TEXT("Uses it with another click"), Mage->GetMageClass() == EMageClass::Ice);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageAltarTest, "Mage.Altar", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageAltarTest::RunTest(const FString& Parameters)
 {

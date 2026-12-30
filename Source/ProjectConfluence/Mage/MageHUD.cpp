@@ -1,8 +1,11 @@
 #include "MageHUD.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/Console.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
 #include "MageAltar.h"
 #include "MageAnimals.h"
 #include "MageAttributeSet.h"
@@ -13,6 +16,7 @@
 #include "MagePlayerState.h"
 #include "MageStation.h"
 #include "MageTags.h"
+#include "Widgets/SViewport.h"
 
 namespace
 {
@@ -22,6 +26,39 @@ namespace
 		const AMageEnemy* Enemy = Cast<AMageEnemy>(Character);
 		return Enemy && !Enemy->GetBossName().IsEmpty();
 	}
+
+	/** Closes the open window with Escape. It is not a normal key binding because the editor takes that key first, to stop playing */
+	class FMageCloseKey : public IInputProcessor
+	{
+	public:
+
+		explicit FMageCloseKey(AMageHUD* InHUD) : HUD(InHUD) {}
+
+		virtual void Tick(const float DeltaTime, FSlateApplication& Slate, TSharedRef<ICursor> Cursor) override {}
+
+		virtual bool HandleKeyDownEvent(FSlateApplication& Slate, const FKeyEvent& Event) override
+		{
+			// While dragging a piece, Escape only lets go of it
+			if (Event.GetKey() != EKeys::Escape || Event.IsRepeat() || !HUD.IsValid() || Slate.IsDragDropping())
+			{
+				return false;
+			}
+
+			// There may be several games in one editor, and the console closes with the same key
+			const UGameViewportClient* Viewport = HUD->GetWorld()->GetGameViewport();
+			const TSharedPtr<SViewport> Window = Viewport ? Viewport->GetGameViewportWidget() : nullptr;
+			if (!Window || !(Window->HasAnyUserFocus() || Window->HasFocusedDescendants())
+				|| (Viewport->ViewportConsole && Viewport->ViewportConsole->ConsoleActive()))
+			{
+				return false;
+			}
+			return HUD->ClosePanel();
+		}
+
+	private:
+
+		TWeakObjectPtr<AMageHUD> HUD;
+	};
 }
 
 AMageHUD::AMageHUD()
@@ -37,6 +74,8 @@ void AMageHUD::BeginPlay()
 	{
 		SAssignNew(Widget, SMageHud, this);
 		Viewport->AddViewportWidgetContent(Widget.ToSharedRef());
+		CloseKey = MakeShared<FMageCloseKey>(this);
+		FSlateApplication::Get().RegisterInputPreProcessor(CloseKey);
 	}
 }
 
@@ -48,6 +87,11 @@ void AMageHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
 	}
 	Widget.Reset();
+	if (CloseKey && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().UnregisterInputPreProcessor(CloseKey);
+	}
+	CloseKey.Reset();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -57,6 +101,16 @@ void AMageHUD::TogglePanel(EMagePanel NewPanel)
 	Panel = Panel == NewPanel ? EMagePanel::None : NewPanel;
 	MainIndex = INDEX_NONE;
 	ClearMaterials();
+}
+
+bool AMageHUD::ClosePanel()
+{
+	if (Panel == EMagePanel::None)
+	{
+		return false;
+	}
+	TogglePanel(Panel);
+	return true;
 }
 
 const AMagePlayerState* AMageHUD::GetState() const
@@ -204,7 +258,7 @@ void AMageHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
-	LootNames.Reset();
+	Names.Reset();
 	const AMageCharacter* Player = Cast<AMageCharacter>(GetOwningPawn());
 
 	// Everyone else has a bar above their head
@@ -245,13 +299,11 @@ void AMageHUD::DrawHUD()
 	}
 
 	DrawBoss(Player);
-	DrawLootNames();
 	DrawNotices();
 	DrawLevelUp(Player);
 	DrawAltar(Player);
-	DrawStation(TEXT("Crafting Station"), EMagePanel::Fusion, AMageStation::IsNear<AMageCraftingStation>(Player));
-	DrawStation(TEXT("Stash"), EMagePanel::Stash, AMageStation::IsNear<AMageStashStation>(Player));
-	DrawStation(TEXT("Cooking Station"), EMagePanel::Cooking, AMageStation::IsNear<AMageCookingStation>(Player));
+	DrawNames(Player);
+	CloseFarStation(Player);
 }
 
 void AMageHUD::DrawBoss(const AMageCharacter* Player)
@@ -294,55 +346,72 @@ void AMageHUD::DrawNotices()
 	}
 }
 
-void AMageHUD::DrawLootNames()
+void AMageHUD::DrawNames(const AMageCharacter* Player)
 {
-	FVector2D Mouse(-1.0, -1.0);
-	GetOwningPlayerController()->GetMousePosition(Mouse.X, Mouse.Y);
+	// Yellow when they are close enough to be used
+	const auto GetColor = [](bool bInReach) { return bInReach ? FLinearColor::Yellow : FLinearColor(0.8f, 0.8f, 0.8f); };
 
+	// Before the pieces, so that those never push them out of their place
+	for (AMageStation* Station : TActorRange<AMageStation>(GetWorld()))
+	{
+		DrawName(Station, Station->GetLabel(), GetColor(Station->IsInReach(Player)), Station->GetActorLocation());
+	}
+	for (AMageAltar* Altar : TActorRange<AMageAltar>(GetWorld()))
+	{
+		DrawName(Altar, TEXT("Altar of the Elements"), GetColor(Altar->IsInReach(Player)), Altar->GetActorLocation());
+	}
 	for (AMageLoot* Loot : TActorRange<AMageLoot>(GetWorld()))
 	{
-		const FVector Screen = Project(Loot->GetActorLocation());
-		if (!Loot->IsForLocalPlayer() || Screen.Z <= 0.0f)
+		if (Loot->IsForLocalPlayer())
 		{
-			continue;
+			DrawName(Loot, Loot->GetLabel(), Loot->GetColor(), Loot->GetActorLocation());
 		}
-
-		const FString Name = Loot->GetLabel();
-		float Width, Height;
-		GetTextSize(Name, Width, Height, nullptr, 1.2f);
-		const FVector2D Size(Width + 16.0f, Height + 8.0f);
-		FVector2D Corner(Screen.X - Size.X * 0.5f, Screen.Y + 10.0f);
-
-		// Below the others, so that every name can be clicked
-		for (int32 Index = 0; Index < LootNames.Num(); ++Index)
-		{
-			if (LootNames[Index].Area.Intersect(FBox2D(Corner, Corner + Size)))
-			{
-				Corner.Y = LootNames[Index].Area.Max.Y + 2.0f;
-				Index = -1;
-			}
-		}
-
-		const FBox2D Area(Corner, Corner + Size);
-		LootNames.Add({ Loot, Area });
-		const FLinearColor Color = Loot->GetColor();
-		DrawRect(Area.IsInside(Mouse) ? FLinearColor(0.25f, 0.25f, 0.3f, 0.9f) : FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), Corner.X, Corner.Y, Size.X, Size.Y);
-		DrawText(Name, Color, Corner.X + 8.0f, Corner.Y + 4.0f, nullptr, 1.2f);
 	}
 }
 
-AMageLoot* AMageHUD::FindLootAt(const FVector2D& Screen) const
+void AMageHUD::DrawName(AActor* Actor, const FString& Name, const FLinearColor& Color, const FVector& Location)
 {
-	const FLootName* Name = LootNames.FindByPredicate([&Screen](const FLootName& Each) { return Each.Area.IsInside(Screen); });
-	return Name ? Name->Loot.Get() : nullptr;
+	const FVector Screen = Project(Location);
+	if (Screen.Z <= 0.0f)
+	{
+		return;
+	}
+
+	float Width, Height;
+	GetTextSize(Name, Width, Height, nullptr, 1.2f);
+	const FVector2D Size(Width + 16.0f, Height + 8.0f);
+	FVector2D Corner(Screen.X - Size.X * 0.5f, Screen.Y + 10.0f);
+
+	// Below the others, so that every name can be clicked
+	for (int32 Index = 0; Index < Names.Num(); ++Index)
+	{
+		if (Names[Index].Area.Intersect(FBox2D(Corner, Corner + Size)))
+		{
+			Corner.Y = Names[Index].Area.Max.Y + 2.0f;
+			Index = -1;
+		}
+	}
+
+	const FBox2D Area(Corner, Corner + Size);
+	Names.Add({ Actor, Area });
+	FVector2D Mouse(-1.0, -1.0);
+	GetOwningPlayerController()->GetMousePosition(Mouse.X, Mouse.Y);
+	DrawRect(Area.IsInside(Mouse) ? FLinearColor(0.25f, 0.25f, 0.3f, 0.9f) : FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), Corner.X, Corner.Y, Size.X, Size.Y);
+	DrawText(Name, Color, Corner.X + 8.0f, Corner.Y + 4.0f, nullptr, 1.2f);
 }
 
-bool AMageHUD::FindClosestLootName(FVector2D& OutScreen) const
+AActor* AMageHUD::FindNamedAt(const FVector2D& Screen) const
+{
+	const FDrawnName* Name = Names.FindByPredicate([&Screen](const FDrawnName& Each) { return Each.Area.IsInside(Screen); });
+	return Name ? Name->Actor.Get() : nullptr;
+}
+
+bool AMageHUD::FindClosestName(FVector2D& OutScreen) const
 {
 	double Closest = TNumericLimits<double>::Max();
-	for (const FLootName& Name : LootNames)
+	for (const FDrawnName& Name : Names)
 	{
-		const double Distance = Name.Loot.IsValid() && GetOwningPawn() ? Name.Loot->GetDistanceTo(GetOwningPawn()) : Closest;
+		const double Distance = Name.Actor.IsValid() && GetOwningPawn() ? Name.Actor->GetDistanceTo(GetOwningPawn()) : Closest;
 		if (Distance < Closest)
 		{
 			Closest = Distance;
@@ -352,17 +421,20 @@ bool AMageHUD::FindClosestLootName(FVector2D& OutScreen) const
 	return Closest < TNumericLimits<double>::Max();
 }
 
-void AMageHUD::DrawStation(const FString& Name, EMagePanel StationPanel, bool bNear)
+void AMageHUD::CloseFarStation(const AMageCharacter* Player)
 {
-	if (bNear && Panel != StationPanel)
+	if (Panel != EMagePanel::Fusion && Panel != EMagePanel::Stash && Panel != EMagePanel::Cooking)
 	{
-		DrawCentered(Name + TEXT("   -   press F"), FLinearColor::Yellow, 0.14f, 1.4f);
+		return;
 	}
-	else if (!bNear && Panel == StationPanel)
+	for (const AMageStation* Station : TActorRange<AMageStation>(GetWorld()))
 	{
-		// It closes by walking away
-		Panel = EMagePanel::None;
+		if (Station->GetPanel() == Panel && Station->IsInReach(Player))
+		{
+			return;
+		}
 	}
+	Panel = EMagePanel::None;
 }
 
 void AMageHUD::DrawLevelUp(const AMageCharacter* Player)
@@ -396,7 +468,7 @@ void AMageHUD::DrawAltar(const AMageCharacter* Player)
 
 	float Y = 0.14f;
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), Canvas->ClipX * 0.5f - 240.0f, Canvas->ClipY * (Y - 0.02f), 480.0f, Canvas->ClipY * 0.22f);
-	DrawCentered(TEXT("Altar of the Elements"), FLinearColor(0.85f, 0.75f, 0.5f), Y, 1.5f);
+	DrawCentered(TEXT("Combine your elements"), FLinearColor(0.85f, 0.75f, 0.5f), Y, 1.5f);
 	if (Player->GetMageClass() >= EMageClass::Ice)
 	{
 		DrawCentered(TEXT("Your elements are already combined"), FLinearColor::White, Y + 0.05f, 1.2f);
@@ -423,7 +495,7 @@ void AMageHUD::DrawAltar(const AMageCharacter* Player)
 		}
 		else
 		{
-			DrawCentered(Text + TEXT("   -   press F"), FLinearColor::Yellow, Y, 1.2f);
+			DrawCentered(Text + TEXT("   -   click on the name of the altar"), FLinearColor::Yellow, Y, 1.2f);
 		}
 	}
 }

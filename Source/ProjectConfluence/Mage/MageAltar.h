@@ -20,6 +20,8 @@ public:
 	/** The altar that a player is close enough to use, or null */
 	static const AMageAltar* FindNear(const AMageCharacter* Player);
 
+	bool IsInReach(const AActor* Player) const;
+
 	UPROPERTY(EditAnywhere, Category="Mage")
 	int32 RequiredLevel = 5;
 

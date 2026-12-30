@@ -5,9 +5,9 @@
 #include "MageHUD.generated.h"
 
 class AMageCharacter;
-class AMageLoot;
 class AMagePlayerState;
 enum class EMageStorage : uint8;
+class IInputProcessor;
 class SMageHud;
 
 /** Windows on the right. Only one at a time */
@@ -55,6 +55,9 @@ public:
 	UFUNCTION(Exec)
 	void TogglePanel(EMagePanel NewPanel);
 
+	/** Closes whatever is open. False if there was nothing */
+	bool ClosePanel();
+
 	/** Chooses the piece to be improved at the crafting station, from the bag or from what is worn. The materials that no longer fit are taken out */
 	void ChoosePiece(int32 Index, bool bWorn);
 
@@ -79,11 +82,11 @@ public:
 	int32 GetMainIndex() const { return MainIndex; }
 	bool IsMainWorn() const { return bMainWorn; }
 
-	/** Piece on the ground whose name is at that point of the screen, or null */
-	AMageLoot* FindLootAt(const FVector2D& Screen) const;
+	/** Piece on the ground, station or altar whose name is at that point of the screen, or null */
+	AActor* FindNamedAt(const FVector2D& Screen) const;
 
-	/** Center of the name of the piece closest to the player. False if there is none */
-	bool FindClosestLootName(FVector2D& OutScreen) const;
+	/** Center of the name closest to the player. False if there is none */
+	bool FindClosestName(FVector2D& OutScreen) const;
 
 protected:
 
@@ -96,18 +99,22 @@ private:
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale, float Center = 0.5f);
 	void DrawLevelUp(const AMageCharacter* Player);
 	void DrawAltar(const AMageCharacter* Player);
-	void DrawLootNames();
+	/** Names in the world that can be clicked */
+	void DrawNames(const AMageCharacter* Player);
+	void DrawName(AActor* Actor, const FString& Name, const FLinearColor& Color, const FVector& Location);
 	void DrawNotices();
 	void DrawBoss(const AMageCharacter* Player);
-	void DrawStation(const FString& Name, EMagePanel StationPanel, bool bNear);
+
+	/** The windows of the stations close by walking away */
+	void CloseFarStation(const AMageCharacter* Player);
 
 	/** Where each name was drawn in the last frame, to know which one is clicked */
-	struct FLootName
+	struct FDrawnName
 	{
-		TWeakObjectPtr<AMageLoot> Loot;
+		TWeakObjectPtr<AActor> Actor;
 		FBox2D Area;
 	};
-	TArray<FLootName> LootNames;
+	TArray<FDrawnName> Names;
 
 	struct FNotice
 	{
@@ -120,6 +127,7 @@ private:
 	const AMagePlayerState* GetState() const;
 
 	TSharedPtr<SMageHud> Widget;
+	TSharedPtr<IInputProcessor> CloseKey;
 
 	EMagePanel Panel = EMagePanel::None;
 

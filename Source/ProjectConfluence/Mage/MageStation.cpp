@@ -1,6 +1,7 @@
 #include "MageStation.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "MageHUD.h"
 #include "MageVisuals.h"
 
 namespace
@@ -46,8 +47,16 @@ void AMageStation::BeginPlay()
 	}
 }
 
+bool AMageStation::IsInReach(const AActor* Player) const
+{
+	return FVector::Dist2D(GetActorLocation(), Player->GetActorLocation()) <= Reach;
+}
+
 AMageCraftingStation::AMageCraftingStation()
 {
+	Label = TEXT("Crafting Station");
+	Panel = EMagePanel::Fusion;
+
 	AddPart(TEXT("Foot"), Cube, FVector(-60.0f, 0.0f, 45.0f), FVector(0.35f, 0.4f, 0.5f), FLinearColor(0.2f, 0.1f, 0.05f));
 	AddPart(TEXT("Anvil"), Cube, FVector(-60.0f, 0.0f, 85.0f), FVector(0.45f, 1.1f, 0.3f), FLinearColor(0.08f, 0.08f, 0.1f));
 	AddPart(TEXT("Furnace"), Cube, FVector(70.0f, 0.0f, 95.0f), FVector(0.9f, 1.3f, 1.5f), FLinearColor(0.3f, 0.18f, 0.14f));
@@ -56,6 +65,9 @@ AMageCraftingStation::AMageCraftingStation()
 
 AMageStashStation::AMageStashStation()
 {
+	Label = TEXT("Stash");
+	Panel = EMagePanel::Stash;
+
 	const FLinearColor Wood(0.3f, 0.14f, 0.05f);
 	const FLinearColor Gold(0.8f, 0.5f, 0.1f);
 	AddPart(TEXT("Chest"), Cube, FVector(0.0f, 0.0f, 55.0f), FVector(0.9f, 1.6f, 0.7f), Wood);
@@ -67,6 +79,9 @@ AMageStashStation::AMageStashStation()
 
 AMageCookingStation::AMageCookingStation()
 {
+	Label = TEXT("Cooking Station");
+	Panel = EMagePanel::Cooking;
+
 	AddPart(TEXT("Fire"), Cone, FVector(-40.0f, -30.0f, 40.0f), FVector(0.8f, 0.8f, 0.5f), FLinearColor(1.0f, 0.35f, 0.03f));
 	AddPart(TEXT("Pot"), Cylinder, FVector(-40.0f, -30.0f, 85.0f), FVector(0.9f, 0.9f, 0.5f), FLinearColor(0.05f, 0.05f, 0.06f));
 	AddPart(TEXT("Soup"), Cylinder, FVector(-40.0f, -30.0f, 109.0f), FVector(0.75f, 0.75f, 0.04f), FLinearColor(0.7f, 0.25f, 0.05f));

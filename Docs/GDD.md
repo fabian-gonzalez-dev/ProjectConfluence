@@ -120,11 +120,12 @@ Controls:
 | E | Ultimate |
 | Wheel | Zoom |
 | Left click on the name of a piece on the ground | Pick it up |
-| F | Use the altar, the stash, the crafting station or the cooking station |
+| Left click on the name of the altar, the stash, the crafting station or the cooking station | Use it, from up to 3 m away. From farther away, the mage walks there and uses it on arrival, except the altar, which needs another click. Moving with WASD cancels the walk |
 | R | Eat |
 | Hold the left click on a piece, in the inventory | Drag it to another space |
 | Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off |
 | I, K, C | Open the inventory, skills or character window |
+| Esc | Close the open window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
 
 Interface:

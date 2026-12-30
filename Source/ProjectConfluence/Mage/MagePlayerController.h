@@ -8,6 +8,7 @@
 #include "MageTrades.h"
 #include "MagePlayerController.generated.h"
 
+class AMageCharacter;
 class AMageLoot;
 class UMageSaveGame;
 enum class EMagePanel : uint8;
@@ -78,10 +79,15 @@ public:
 	UFUNCTION(Exec)
 	void GiveFood(EMageFood Food, int32 Amount);
 
-	/** Testing aid, never in the final game. Clicks on the name of the closest piece on the ground */
+	/** Testing aid, never in the final game. Clicks on the closest name: a piece on the ground, a station or the altar */
 	UFUNCTION(Exec)
-	void ClickLoot();
+	void ClickName();
 
+	/** What a click on its name does: picks up a piece, opens the window of a station or uses the altar. If a station or the
+	 *  altar is too far away, the mage walks there first */
+	void Interact(AActor* Actor);
+
+	virtual void Tick(float DeltaSeconds) override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	/** Server only. Chosen class, kept here so that it survives a respawn */
@@ -109,11 +115,16 @@ private:
 
 	bool CanUseStash() const;
 
-	/** Picks up the piece whose name is at that point of the screen. False if there is none */
-	bool ClickLootAt(const FVector2D& Screen);
+	/** Interacts with what has its name at that point of the screen. False if there is nothing */
+	bool ClickNameAt(const FVector2D& Screen);
 
-	void OnInteract();
 	void OnEat();
+
+	/** Goes on towards WalkTarget, until it arrives or the player moves by themselves */
+	void Walk(AMageCharacter* Body);
+
+	/** Direction to walk in, around whatever is in the way. Zero if there is no way out */
+	FVector FindWay(const AMageCharacter* Body, const FVector& Goal);
 	void OnPanelKey(EMagePanel Panel);
 
 	/** Name of the file. It can be changed with -MageSave=Name, e.g. to play as two people on one computer */
@@ -131,4 +142,14 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;
+
+	/** Station or altar whose name was clicked from far away */
+	TWeakObjectPtr<AActor> WalkTarget;
+
+	/** Side by which the current obstacle is being avoided: 1, -1, or 0 if there is none */
+	int32 WalkSide = 0;
+
+	/** Closest it has been to the target, and when, to give up if it gets stuck */
+	double WalkClosest = 0.0;
+	double WalkClosestTime = 0.0;
 };

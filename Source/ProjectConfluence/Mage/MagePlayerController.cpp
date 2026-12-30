@@ -1,6 +1,7 @@
 #include "MagePlayerController.h"
 #include "Components/InputComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "MageAltar.h"
 #include "MageCharacter.h"
 #include "MageHUD.h"
 #include "MageLoot.h"
@@ -9,6 +10,17 @@
 #include "MageStation.h"
 #include "Misc/CommandLine.h"
 #include "TimerManager.h"
+
+namespace
+{
+	/** Whether someone is close enough to use a station or the altar */
+	bool IsInReachOf(const AActor* Place, const AActor* Player)
+	{
+		const AMageStation* Station = Cast<AMageStation>(Place);
+		const AMageAltar* Altar = Cast<AMageAltar>(Place);
+		return (Station && Station->IsInReach(Player)) || (Altar && Altar->IsInReach(Player));
+	}
+}
 
 AMagePlayerController::AMagePlayerController()
 {
@@ -49,7 +61,6 @@ void AMagePlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
-	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AMagePlayerController::OnInteract);
 	InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AMagePlayerController::OnEat);
 
 	auto BindPanel = [this](const FKey& Key, EMagePanel Panel)
@@ -61,27 +72,6 @@ void AMagePlayerController::SetupInputComponent()
 	BindPanel(EKeys::I, EMagePanel::Inventory);
 	BindPanel(EKeys::K, EMagePanel::Skills);
 	BindPanel(EKeys::C, EMagePanel::Character);
-}
-
-void AMagePlayerController::OnInteract()
-{
-	AMageCharacter* Body = GetPawn<AMageCharacter>();
-	if (Body && AMageStation::IsNear<AMageCraftingStation>(Body))
-	{
-		OnPanelKey(EMagePanel::Fusion);
-	}
-	else if (Body && AMageStation::IsNear<AMageStashStation>(Body))
-	{
-		OnPanelKey(EMagePanel::Stash);
-	}
-	else if (Body && AMageStation::IsNear<AMageCookingStation>(Body))
-	{
-		OnPanelKey(EMagePanel::Cooking);
-	}
-	else if (Body)
-	{
-		Body->UseAltar();
-	}
 }
 
 void AMagePlayerController::OnEat()
@@ -232,32 +222,154 @@ bool AMagePlayerController::InputKey(const FInputKeyEventArgs& Params)
 	// Before anything else, so that clicking on a name does not also cast
 	float X, Y;
 	if (Params.Key == EKeys::LeftMouseButton && (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
-		&& GetMousePosition(X, Y) && ClickLootAt(FVector2D(X, Y)))
+		&& GetMousePosition(X, Y) && ClickNameAt(FVector2D(X, Y)))
 	{
 		return true;
 	}
 	return Super::InputKey(Params);
 }
 
-bool AMagePlayerController::ClickLootAt(const FVector2D& Screen)
+bool AMagePlayerController::ClickNameAt(const FVector2D& Screen)
 {
 	const AMageHUD* HUD = GetHUD<AMageHUD>();
-	AMageLoot* Loot = HUD ? HUD->FindLootAt(Screen) : nullptr;
-	if (Loot)
+	AActor* Actor = HUD ? HUD->FindNamedAt(Screen) : nullptr;
+	if (Actor)
 	{
-		ServerPickUp(Loot);
+		Interact(Actor);
 	}
-	return Loot != nullptr;
+	return Actor != nullptr;
 }
 
-void AMagePlayerController::ClickLoot()
+void AMagePlayerController::Interact(AActor* Actor)
+{
+	AMageCharacter* Body = GetPawn<AMageCharacter>();
+	AMageHUD* HUD = GetHUD<AMageHUD>();
+	if (!Body || !HUD)
+	{
+		return;
+	}
+
+	const AMageStation* Station = Cast<AMageStation>(Actor);
+	if (AMageLoot* Loot = Cast<AMageLoot>(Actor))
+	{
+		// The server checks the distance
+		ServerPickUp(Loot);
+	}
+	else if (!IsInReachOf(Actor, Body))
+	{
+		WalkTarget = Actor;
+		WalkSide = 0;
+		WalkClosest = TNumericLimits<double>::Max();
+	}
+	else if (!Station)
+	{
+		Body->UseAltar();
+	}
+	else if (HUD->GetPanel() != Station->GetPanel())
+	{
+		// Clicking again does not close it, so that a double click works too
+		HUD->TogglePanel(Station->GetPanel());
+	}
+}
+
+void AMagePlayerController::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	AMageCharacter* Body = GetPawn<AMageCharacter>();
+	// The keys were already read in this frame, so any movement is the player's own
+	if (!Body || !Body->IsAlive() || !Body->GetPendingMovementInputVector().IsNearlyZero())
+	{
+		WalkTarget.Reset();
+	}
+	if (WalkTarget.IsValid())
+	{
+		Walk(Body);
+	}
+}
+
+void AMagePlayerController::Walk(AMageCharacter* Body)
+{
+	AActor* Target = WalkTarget.Get();
+	if (IsInReachOf(Target, Body))
+	{
+		WalkTarget.Reset();
+		// Combining elements cannot be undone and what it offers is only seen from close, so the altar waits for another click
+		if (Target->IsA<AMageStation>())
+		{
+			Interact(Target);
+		}
+		return;
+	}
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	const double Distance = FVector::Dist2D(Target->GetActorLocation(), Body->GetActorLocation());
+	if (Distance < WalkClosest - 10.0)
+	{
+		WalkClosest = Distance;
+		WalkClosestTime = Now;
+	}
+	const FVector Way = FindWay(Body, Target->GetActorLocation());
+	if (Way.IsZero() || Now - WalkClosestTime > 4.0)
+	{
+		WalkTarget.Reset();
+		ClientWarn_Implementation(TEXT("Cannot get there"));
+		return;
+	}
+	Body->AddMovementInput(Way);
+}
+
+FVector AMagePlayerController::FindWay(const AMageCharacter* Body, const FVector& Goal)
+{
+	// Raised from the ground, to ignore what can be stepped over
+	constexpr float Step = 40.0f;
+	float Radius, HalfHeight;
+	Body->GetSimpleCollisionCylinder(Radius, HalfHeight);
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, FMath::Max(Radius, HalfHeight - Step * 0.5f));
+	const FVector Start = Body->GetActorLocation() + FVector(0.0f, 0.0f, Step * 0.5f);
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(Body);
+	const auto IsClear = [&](const FVector& Direction, double Length)
+	{
+		return !GetWorld()->SweepTestByChannel(Start, Start + Direction * Length, FQuat::Identity, ECC_Pawn, Shape, Params);
+	};
+
+	const FVector Straight = (Goal - Body->GetActorLocation()).GetSafeNormal2D();
+	const double Distance = FVector::Dist2D(Goal, Body->GetActorLocation());
+	const double Ahead = FMath::Min(Distance, 150.0);
+	if (IsClear(Straight, Ahead))
+	{
+		if (IsClear(Straight, Distance))
+		{
+			WalkSide = 0;
+		}
+		return Straight;
+	}
+
+	// Always by the same side, or it would go back and forth in front of the obstacle
+	for (float Angle = 15.0f; Angle < 180.0f; Angle += 15.0f)
+	{
+		for (const int32 Side : { 1, -1 })
+		{
+			const FVector Direction = Straight.RotateAngleAxis(Angle * Side, FVector::UpVector);
+			if ((WalkSide == 0 || WalkSide == Side) && IsClear(Direction, Ahead))
+			{
+				WalkSide = Side;
+				return Direction;
+			}
+		}
+	}
+	return FVector::ZeroVector;
+}
+
+void AMagePlayerController::ClickName()
 {
 #if !UE_BUILD_SHIPPING
 	FVector2D Screen;
 	const AMageHUD* HUD = GetHUD<AMageHUD>();
-	if (HUD && HUD->FindClosestLootName(Screen))
+	if (HUD && HUD->FindClosestName(Screen))
 	{
-		ClickLootAt(Screen);
+		ClickNameAt(Screen);
 	}
 #endif
 }

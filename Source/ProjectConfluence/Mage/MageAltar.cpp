@@ -51,11 +51,16 @@ void AMageAltar::BeginPlay()
 	}
 }
 
+bool AMageAltar::IsInReach(const AActor* Player) const
+{
+	return FVector::Dist2D(GetActorLocation(), Player->GetActorLocation()) <= Reach;
+}
+
 const AMageAltar* AMageAltar::FindNear(const AMageCharacter* Player)
 {
 	for (const AMageAltar* Altar : TActorRange<AMageAltar>(Player->GetWorld()))
 	{
-		if (FVector::Dist2D(Altar->GetActorLocation(), Player->GetActorLocation()) <= Altar->Reach)
+		if (Altar->IsInReach(Player))
 		{
 			return Altar;
 		}
