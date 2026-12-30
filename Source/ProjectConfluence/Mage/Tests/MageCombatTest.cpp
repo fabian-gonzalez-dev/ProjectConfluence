@@ -1223,7 +1223,7 @@ bool FMageFusionTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Failing also teaches"), State->GetTrade(EMageTrade::Crafting).Experience, 20);
 
 	// A worn one improves in place, and its effect is noticed
-	State->Equip(0);
+	State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Equipment);
 	const float LifeBefore = Mage->GetAttributes()->GetMaxHealth();
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
@@ -1269,7 +1269,7 @@ bool FMageEquipmentTest::RunTest(const FString& Parameters)
 		Item.Rarity = Rarity;
 		Item.Level = Level;
 		State->AddItem(Item);
-		State->Equip(State->GetBag().IndexOfByKey(Item));
+		State->MoveItem(EMageStorage::Bag, State->GetBag().IndexOfByKey(Item), EMageStorage::Equipment);
 	};
 	const UMageAbility* Basic = MageClasses::GetInfo(EMageClass::Fire).Slots[0].Ability.GetDefaultObject();
 	const UMageAbility* Area = MageClasses::GetInfo(EMageClass::Fire).Slots[2].Ability.GetDefaultObject();
@@ -1316,14 +1316,16 @@ bool FMageEquipmentTest::RunTest(const FString& Parameters)
 	Wear(EMageItemSlot::LifeRing, EMageRarity::Common, 11);
 	TestEqual(TEXT("The new one counts"), Attributes->GetMaxHealth(), 110.0f);
 	TestTrue(TEXT("The old one is back in the bag"), State->GetBag()[0].Rarity == EMageRarity::Legendary && State->GetBag()[0].Slot == EMageItemSlot::LifeRing);
-	State->Unequip(EMageItemSlot::LifeRing);
+	State->MoveItem(EMageStorage::Equipment, static_cast<int32>(EMageItemSlot::LifeRing), EMageStorage::Bag);
 	TestEqual(TEXT("Without it"), Attributes->GetMaxHealth(), 100.0f);
 	TestTrue(TEXT("Its space is empty"), State->GetEquipment()[static_cast<int32>(EMageItemSlot::LifeRing)].IsEmpty());
 
 	// Indices sent by a client may be anything
-	State->Equip(-1);
-	State->Equip(999);
-	State->Unequip(static_cast<EMageItemSlot>(200));
+	State->MoveItem(EMageStorage::Bag, -1, EMageStorage::Equipment);
+	State->MoveItem(EMageStorage::Bag, 999, EMageStorage::Equipment);
+	State->MoveItem(EMageStorage::Equipment, 200, EMageStorage::Bag);
+	State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Stash, 999);
+	State->MoveItem(static_cast<EMageStorage>(200), 0, static_cast<EMageStorage>(200), -5);
 	State->DestroyItem(999);
 
 	// From the file of the player
@@ -1337,6 +1339,119 @@ bool FMageEquipmentTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Impossible pieces are ignored"), Saved->GetEquipment()[0].IsEmpty() && Saved->GetEquipment()[1].IsEmpty() && Saved->GetEquipment()[2].IsEmpty());
 	TestTrue(TEXT("The good ones are kept"), Saved->GetEquipment()[3] == State->GetEquipment()[3] && Saved->GetBag() == State->GetBag());
 	TestEqual(TEXT("And no extra space"), Saved->GetEquipment().Num(), MageItems::SlotCount);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageStashTest, "Mage.Stash", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageStashTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+
+	auto Make = [](EMageItemSlot Slot, int32 Level) { FMageItem Item; Item.Slot = Slot; Item.Level = Level; return Item; };
+	const FMageItem Hat = Make(EMageItemSlot::Hat, 1);
+	const FMageItem Ring = Make(EMageItemSlot::LifeRing, 1);
+	const FMageItem BetterRing = Make(EMageItemSlot::LifeRing, 11);
+	const int32 RingSlot = static_cast<int32>(EMageItemSlot::LifeRing);
+	State->AddItem(Hat);
+	State->AddItem(Ring);
+	State->AddItem(BetterRing);
+
+	// Within the bag
+	TestTrue(TEXT("To an empty space"), State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Bag, 7));
+	TestTrue(TEXT("It leaves its space"), State->GetBag()[0].IsEmpty() && State->GetBag()[7] == Hat);
+	TestTrue(TEXT("Onto another piece"), State->MoveItem(EMageStorage::Bag, 7, EMageStorage::Bag, 1));
+	TestTrue(TEXT("They change places"), State->GetBag()[1] == Hat && State->GetBag()[7] == Ring);
+	TestFalse(TEXT("Not onto itself"), State->MoveItem(EMageStorage::Bag, 1, EMageStorage::Bag, 1));
+	TestFalse(TEXT("Nothing to move"), State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Bag, 5));
+
+	// Worn: only in its slot, also when it is the other piece that would end up there
+	TestFalse(TEXT("A hat is not a ring"), State->MoveItem(EMageStorage::Bag, 1, EMageStorage::Equipment, RingSlot));
+	TestTrue(TEXT("Put on"), State->MoveItem(EMageStorage::Bag, 7, EMageStorage::Equipment, RingSlot));
+	TestEqual(TEXT("It counts"), Mage->GetAttributes()->GetMaxHealth(), 105.0f);
+	TestFalse(TEXT("Taking it off onto a hat"), State->MoveItem(EMageStorage::Equipment, RingSlot, EMageStorage::Bag, 1));
+	TestTrue(TEXT("Taking it off onto another ring"), State->MoveItem(EMageStorage::Equipment, RingSlot, EMageStorage::Bag, 2));
+	TestTrue(TEXT("Changes one for the other"), State->GetEquipment()[RingSlot] == BetterRing && State->GetBag()[2] == Ring);
+
+	// The server checks that the stash is near and that the piece is the one the player saw
+	Player->ServerMoveItem_Implementation(EMageStorage::Bag, 1, Hat, EMageStorage::Stash, INDEX_NONE);
+	TestTrue(TEXT("Only next to the stash"), State->GetBag()[1] == Hat);
+	AMageStashStation* Station = Test.World->SpawnActor<AMageStashStation>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->ServerMoveItem_Implementation(EMageStorage::Bag, 1, Ring, EMageStorage::Stash, INDEX_NONE);
+	TestTrue(TEXT("Only the piece that was seen"), State->GetBag()[1] == Hat);
+	Player->ServerMoveItem_Implementation(EMageStorage::Bag, 1, Hat, EMageStorage::Stash, INDEX_NONE);
+	TestTrue(TEXT("Stored in the first space"), State->GetBag()[1].IsEmpty() && State->GetStash()[0] == Hat);
+	Player->ServerMoveItem_Implementation(EMageStorage::Equipment, RingSlot, BetterRing, EMageStorage::Stash, 39);
+	TestTrue(TEXT("From what is worn to a chosen space"), State->GetEquipment()[RingSlot].IsEmpty() && State->GetStash()[39] == BetterRing);
+	TestEqual(TEXT("It no longer counts"), Mage->GetAttributes()->GetMaxHealth(), 100.0f);
+
+	AMagePlayerState* Saved = Test.World->SpawnActor<AMagePlayerState>();
+	Saved->Restore(1, 0, EMageClass::Fire, {}, {}, {}, {}, {}, EMagePetKind::LittleSlime, State->GetStash());
+	TestTrue(TEXT("It is restored"), Saved->GetStash() == State->GetStash());
+
+	Station->Destroy();
+	Player->ServerMoveItem_Implementation(EMageStorage::Stash, 0, Hat, EMageStorage::Bag, INDEX_NONE);
+	TestTrue(TEXT("Nothing comes out from far away"), State->GetStash()[0] == Hat);
+	Test.World->SpawnActor<AMageStashStation>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->ServerMoveItem_Implementation(EMageStorage::Stash, 0, Hat, EMageStorage::Bag, INDEX_NONE);
+	TestTrue(TEXT("Back in the bag"), State->GetStash()[0].IsEmpty() && State->GetBag()[0] == Hat);
+
+	// Sorting: by kind, then rarity and then level, with the empty spaces at the end
+	auto MakeRare = [Make](EMageItemSlot Slot, EMageRarity Rarity, int32 Level) { FMageItem Item = Make(Slot, Level); Item.Rarity = Rarity; return Item; };
+	const TArray<FMageItem> Expected = {
+		MakeRare(EMageItemSlot::Staff, EMageRarity::Common, 1),
+		MakeRare(EMageItemSlot::Hat, EMageRarity::Epic, 2),
+		MakeRare(EMageItemSlot::Hat, EMageRarity::Common, 30),
+		MakeRare(EMageItemSlot::Hat, EMageRarity::Common, 4),
+		MakeRare(EMageItemSlot::ManaRing, EMageRarity::Legendary, 50) };
+	TArray<FMageItem> Mixed;
+	Mixed.SetNum(MageItems::StashSize);
+	const int32 Places[] = { 60, 99, 3, 41, 0 };
+	for (int32 Index = 0; Index < Expected.Num(); ++Index)
+	{
+		Mixed[Places[Index]] = Expected[Index];
+	}
+	AMagePlayerState* Messy = Test.World->SpawnActor<AMagePlayerState>();
+	Messy->Restore(1, 0, EMageClass::Fire, Mixed, State->GetEquipment(), {}, {}, {}, EMagePetKind::LittleSlime, Mixed);
+	auto IsSorted = [&Expected](const TArray<FMageItem>& Items)
+	{
+		for (int32 Index = 0; Index < Items.Num(); ++Index)
+		{
+			if (!(Index < Expected.Num() ? Items[Index] == Expected[Index] : Items[Index].IsEmpty()))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+	Messy->SortItems(EMageStorage::Stash);
+	TestTrue(TEXT("Sorted, without losing any"), IsSorted(Messy->GetStash()) && Messy->GetStash().Num() == MageItems::StashSize);
+	TestTrue(TEXT("The bag is sorted apart"), Messy->GetBag()[0] == Expected[4]);
+	Messy->SortItems(EMageStorage::Bag);
+	TestTrue(TEXT("And only what fits in it"), Messy->GetBag()[0] == Expected[2] && Messy->GetBag()[1] == Expected[3] && Messy->GetBag()[2] == Expected[4] && Messy->GetBag()[3].IsEmpty());
+	State->MoveItem(EMageStorage::Stash, 39, EMageStorage::Stash, 70);
+	Station = *TActorIterator<AMageStashStation>(Test.World);
+	Station->SetActorLocation(FVector(5000.0f, 0.0f, 0.0f));
+	Player->ServerSortItems_Implementation(EMageStorage::Stash);
+	TestTrue(TEXT("Not from far away"), State->GetStash()[70] == BetterRing);
+	Station->SetActorLocation(FVector(200.0f, 0.0f, 0.0f));
+	Player->ServerSortItems_Implementation(EMageStorage::Stash);
+	TestTrue(TEXT("Next to it"), State->GetStash()[0] == BetterRing);
+	State->MoveItem(EMageStorage::Stash, 0, EMageStorage::Stash, 39);
+
+	// Full: nothing is lost
+	while (State->HasSpace())
+	{
+		State->AddItem(Ring);
+	}
+	TestFalse(TEXT("No space"), State->MoveItem(EMageStorage::Stash, 39, EMageStorage::Bag));
+	TestTrue(TEXT("It stays"), State->GetStash()[39] == BetterRing);
+	TestTrue(TEXT("But it can change places"), State->MoveItem(EMageStorage::Stash, 39, EMageStorage::Bag, 0) && State->GetStash()[39] == Hat);
 	return true;
 }
 

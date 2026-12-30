@@ -109,6 +109,7 @@ void AMageHUD::DrawHUD()
 	DrawLevelUp(Player);
 	DrawAltar(Player);
 	DrawStation(TEXT("Crafting Station"), EMagePanel::Fusion, AMageStation::IsNear<AMageCraftingStation>(Player));
+	DrawStation(TEXT("Stash"), EMagePanel::Stash, AMageStation::IsNear<AMageStashStation>(Player));
 	DrawStation(TEXT("Cooking Station"), EMagePanel::Cooking, AMageStation::IsNear<AMageCookingStation>(Player));
 }
 
@@ -126,11 +127,11 @@ void AMageHUD::DrawBoss(const AMageCharacter* Player)
 	}
 }
 
-void AMageHUD::DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale)
+void AMageHUD::DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale, float Center)
 {
 	float Width, Height;
 	GetTextSize(Text, Width, Height, nullptr, Scale);
-	DrawText(Text, Color, (Canvas->ClipX - Width) * 0.5f, Canvas->ClipY * Y, nullptr, Scale);
+	DrawText(Text, Color, Canvas->ClipX * Center - Width * 0.5f, Canvas->ClipY * Y, nullptr, Scale);
 }
 
 void AMageHUD::ShowNotice(const FString& Text, const FLinearColor& Color)
@@ -144,9 +145,11 @@ void AMageHUD::DrawNotices()
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	Notices.RemoveAll([Now](const FNotice& Notice) { return Now - Notice.Time > 4.0; });
+	// In the middle of what the windows leave free
+	const float Center = Widget ? 0.5f * (1.0f - Widget->GetCoveredFraction()) : 0.5f;
 	for (int32 Index = 0; Index < Notices.Num(); ++Index)
 	{
-		DrawCentered(Notices[Index].Text, Notices[Index].Color, 0.62f + 0.035f * Index, 1.2f);
+		DrawCentered(Notices[Index].Text, Notices[Index].Color, 0.62f + 0.035f * Index, 1.2f, Center);
 	}
 }
 

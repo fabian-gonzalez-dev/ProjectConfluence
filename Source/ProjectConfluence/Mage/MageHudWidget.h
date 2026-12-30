@@ -13,6 +13,7 @@ class AMageCharacter;
 class AMageHUD;
 class AMagePlayerController;
 class AMagePlayerState;
+class FMageItemDrag;
 enum class EMagePanel : uint8;
 
 /**
@@ -28,6 +29,9 @@ public:
 
 	void Construct(const FArguments& Args, AMageHUD* InHUD);
 
+	/** How much of the width of the screen the windows on the right take, from 0 to 1 */
+	float GetCoveredFraction() const;
+
 	virtual void Tick(const FGeometry& Geometry, const double Now, const float DeltaSeconds) override;
 
 private:
@@ -38,7 +42,7 @@ private:
 	TSharedRef<SWidget> MakeMealSlot();
 	TSharedRef<SWidget> MakeExperience();
 	TSharedRef<SWidget> MakeButton(const FText& Label, const FText& Key, EMagePanel Panel);
-	TSharedRef<SWidget> MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content);
+	TSharedRef<SWidget> MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content, float Width = PanelWidth);
 	/** The whole right side of the screen: inventory and cosmetics, one tab each */
 	TSharedRef<SWidget> MakeWindow();
 	TSharedRef<SWidget> MakeTab(const FText& Label, EMagePanel Panel);
@@ -52,19 +56,33 @@ private:
 	TSharedRef<SWidget> MakeCosmetics();
 	TSharedRef<SWidget> MakePetSkin(EMagePetKind Kind);
 	TSharedRef<SWidget> MakeFusion();
+	/** Where the piece to be improved is dropped */
+	TSharedRef<SWidget> MakeFusionSlot();
 	TSharedRef<SWidget> MakeCooking();
-	/** Pieces worn and bag, to choose one at the crafting station */
-	TSharedRef<SWidget> MakeItems();
-	/** Space of the bag, or of the equipment if Slot is valid */
-	TSharedRef<SWidget> MakeCell(int32 Index, bool bEquipment);
-	FMageItem GetItem(int32 Index, bool bEquipment) const;
-	FReply OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment);
+	TSharedRef<SWidget> MakeStash();
+	/** All the spaces of the bag or the stash, with how many are used and the button that sorts them */
+	TSharedRef<SWidget> MakeStorage(const FText& Label, EMageStorage Storage, int32 Size);
+	void SortItems(EMageStorage Storage);
+	/** A space where a piece can be. It can be dragged to another one */
+	TSharedRef<SWidget> MakeCell(int32 Index, EMageStorage Storage);
+	/** The figure of a piece on the color of its rarity, with its level */
+	TSharedRef<SWidget> MakeItemLook(const TFunction<FMageItem()>& GetShown);
+	/** The piece being dragged, under the cursor */
+	TSharedRef<SWidget> MakeDragged();
+	FMageItem GetItem(int32 Index, EMageStorage Storage) const;
+	void OnCellPressed(const FPointerEvent& Event, int32 Index, EMageStorage Storage);
+	/** To the station that is open. Without one it is put on or taken off */
+	void SendItem(int32 Index, EMageStorage Storage);
+	void DropItem(const FMageItemDrag& Dragged, EMageStorage Storage, int32 Index);
+	/** The piece to be improved, or an empty one */
+	FMageItem GetMainItem() const;
 	bool IsFusing() const;
+	bool IsStashOpen() const;
 	bool CanFuse() const;
 	FText DescribeFusion() const;
 	/** Card about what is under the cursor */
 	TSharedRef<SWidget> MakeDetails();
-	void DescribeItem(int32 Index, bool bEquipment);
+	void DescribeItem(int32 Index, EMageStorage Storage);
 	void DescribeFood(EMageFood Kind);
 
 	/** The icons are the files of Content/Mage/Icons */
@@ -78,6 +96,7 @@ private:
 
 	const AMageCharacter* GetPlayer() const;
 	const AMagePlayerState* GetState() const;
+	AMagePlayerController* GetController() const;
 	int32 GetFood(EMageFood Kind) const;
 	/** Count if there is none */
 	EMageFood GetNextDish() const;
@@ -95,7 +114,7 @@ private:
 	{
 		TSharedPtr<SWidget> Widget;
 		int32 Index;
-		bool bEquipment;
+		EMageStorage Storage;
 	};
 	TArray<FCell> Cells;
 
@@ -125,7 +144,18 @@ private:
 	FDetails Details;
 	TSharedPtr<SWidget> DetailsCard;
 
+	/** Belongs to the interface system, which forgets it when the button is released */
+	TWeakPtr<FMageItemDrag> Drag;
+	FVector2f DragPosition = FVector2f::ZeroVector;
+	/** Smaller than any space, so that the highlight of the one below is seen */
+	static constexpr float DraggedSize = 42.0f;
+
 	static constexpr float WindowWidth = 640.0f;
+	static constexpr float PanelWidth = 380.0f;
+	/** Ten spaces, like the bag */
+	static constexpr float StashWidth = 636.0f;
+	/** Between the window and the panel of a station */
+	static constexpr float PanelGap = 16.0f;
 	static constexpr float DetailsWidth = 330.0f;
 
 	TMap<FString, TSharedPtr<FSlateBrush>> Icons;

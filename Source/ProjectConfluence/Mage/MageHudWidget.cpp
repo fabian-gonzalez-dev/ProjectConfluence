@@ -1,6 +1,7 @@
 #include "MageHudWidget.h"
 #include "AbilitySystemComponent.h"
 #include "EngineUtils.h"
+#include "Input/DragAndDrop.h"
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageHUD.h"
@@ -21,6 +22,28 @@
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "MageHud"
+
+/** A piece on its way to another space. It stays where it was until it is dropped */
+class FMageItemDrag : public FDragDropOperation
+{
+public:
+
+	DRAG_DROP_OPERATOR_TYPE(FMageItemDrag, FDragDropOperation)
+
+	FMageItemDrag(EMageStorage InFrom, int32 InIndex, const FMageItem& InItem, const FVector2f& InPosition)
+		: From(InFrom), Index(InIndex), Item(InItem), Position(InPosition)
+	{
+		MouseCursor = EMouseCursor::GrabHandClosed;
+	}
+
+	virtual void OnDragged(const FDragDropEvent& Event) override { Position = FVector2f(Event.GetScreenSpacePosition()); }
+
+	const EMageStorage From;
+	const int32 Index;
+	const FMageItem Item;
+	/** Of the cursor, on the whole desktop */
+	FVector2f Position;
+};
 
 namespace
 {
@@ -128,6 +151,92 @@ namespace
 		TAttribute<const FSlateBrush*> Image;
 		TAttribute<FLinearColor> Color;
 	};
+
+	/** Something that pieces can be dragged from and dropped on */
+	class SMageCell : public SCompoundWidget
+	{
+	public:
+
+		SLATE_BEGIN_ARGS(SMageCell) : _Highlight(nullptr) {}
+			SLATE_DEFAULT_SLOT(FArguments, Content)
+			/** Drawn on top while what is being dragged can be dropped here */
+			SLATE_ARGUMENT(const FSlateBrush*, Highlight)
+			SLATE_ARGUMENT(TFunction<void(const FPointerEvent&)>, OnPressed)
+			/** Null if there is nothing to drag */
+			SLATE_ARGUMENT(TFunction<TSharedPtr<FMageItemDrag>(const FPointerEvent&)>, OnDragged)
+			SLATE_ARGUMENT(TFunction<bool(const FMageItemDrag&)>, CanDrop)
+			SLATE_ARGUMENT(TFunction<void(const FMageItemDrag&)>, OnDropped)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			OnPressed = Args._OnPressed;
+			OnDragged = Args._OnDragged;
+			CanDrop = Args._CanDrop;
+			OnDropped = Args._OnDropped;
+			ChildSlot
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ Args._Content.Widget ]
+				+ SOverlay::Slot()
+				[
+					SNew(SImage).Image(Args._Highlight)
+					.Visibility_Lambda([this] { return bDropHere ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				]
+			];
+		}
+
+		virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent& Event) override
+		{
+			OnPressed(Event);
+			// With Ctrl the piece has already left
+			const bool bDrag = OnDragged && Event.GetEffectingButton() == EKeys::LeftMouseButton && !Event.IsControlDown();
+			return bDrag ? FReply::Handled().DetectDrag(SharedThis(this), EKeys::LeftMouseButton) : FReply::Handled();
+		}
+
+		// Otherwise the second click of a fast pair would reach the game
+		virtual FReply OnMouseButtonDoubleClick(const FGeometry& Geometry, const FPointerEvent& Event) override { return OnMouseButtonDown(Geometry, Event); }
+
+		virtual FReply OnDragDetected(const FGeometry&, const FPointerEvent& Event) override
+		{
+			const TSharedPtr<FMageItemDrag> Dragged = OnDragged ? OnDragged(Event) : nullptr;
+			return Dragged ? FReply::Handled().BeginDragDrop(Dragged.ToSharedRef()) : FReply::Handled();
+		}
+
+		virtual void OnDragEnter(const FGeometry&, const FDragDropEvent& Event) override { bDropHere = Accepts(Event); }
+		virtual void OnDragLeave(const FDragDropEvent&) override { bDropHere = false; }
+
+		virtual FReply OnDragOver(const FGeometry&, const FDragDropEvent& Event) override
+		{
+			// What is in the space may have changed meanwhile
+			bDropHere = Accepts(Event);
+			return bDropHere ? FReply::Handled() : FReply::Unhandled();
+		}
+
+		virtual FReply OnDrop(const FGeometry&, const FDragDropEvent& Event) override
+		{
+			bDropHere = false;
+			if (Accepts(Event))
+			{
+				OnDropped(*Event.GetOperationAs<FMageItemDrag>());
+			}
+			return FReply::Handled();
+		}
+
+	private:
+
+		bool Accepts(const FDragDropEvent& Event) const
+		{
+			const TSharedPtr<FMageItemDrag> Dragged = Event.GetOperationAs<FMageItemDrag>();
+			return Dragged && CanDrop(*Dragged);
+		}
+
+		TFunction<void(const FPointerEvent&)> OnPressed;
+		TFunction<TSharedPtr<FMageItemDrag>(const FPointerEvent&)> OnDragged;
+		TFunction<bool(const FMageItemDrag&)> CanDrop;
+		TFunction<void(const FMageItemDrag&)> OnDropped;
+		bool bDropHere = false;
+	};
 }
 
 void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
@@ -215,7 +324,6 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 				.Visibility(EVisibility::SelfHitTestInvisible)
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Skills", "Skills"), EMagePanel::Skills, MakeSkills()) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Character", "Character"), EMagePanel::Character, MakeCharacter()) ]
-				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Fusion", "Fusion"), EMagePanel::Fusion, MakeFusion()) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Cooking", "Cooking"), EMagePanel::Cooking, MakeCooking()) ]
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
@@ -230,9 +338,22 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 
 		+ SOverlay::Slot().HAlign(HAlign_Right)[ MakeWindow() ]
 
+		// Next to the bag, and above the abilities
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.0f, 0.0f, WindowWidth + PanelGap, 140.0f)
+		[
+			SNew(SOverlay)
+			.Visibility(EVisibility::SelfHitTestInvisible)
+			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("Fusion", "Fusion"), EMagePanel::Fusion, MakeFusion()) ]
+			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("Stash", "Stash"), EMagePanel::Stash, MakeStash(), StashWidth) ]
+		]
+
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
 		.Padding(TAttribute<FMargin>::CreateLambda([this] { return FMargin(Details.Position.X, Details.Position.Y, 0.0f, 0.0f); }))
 		[ MakeDetails() ]
+
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+		.Padding(TAttribute<FMargin>::CreateLambda([this] { return FMargin(DragPosition.X, DragPosition.Y, 0.0f, 0.0f); }))
+		[ MakeDragged() ]
 	];
 }
 
@@ -423,14 +544,15 @@ TSharedRef<SWidget> SMageHud::MakeButton(const FText& Label, const FText& Key, E
 	];
 }
 
-TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content)
+TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content, float Width)
 {
-	return SNew(SBox).WidthOverride(380.0f)
+	return SNew(SBox).WidthOverride(Width)
 	.Visibility_Lambda([this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel ? EVisibility::Visible : EVisibility::Collapsed; })
 	[
 		SNew(SBorder).BorderImage(&PanelFrame).Padding(20.0f)
 		// Otherwise clicking on the panel would also cast
 		.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+		.OnMouseDoubleClick_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
@@ -442,7 +564,14 @@ TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, co
 
 bool SMageHud::IsWindowOpen() const
 {
-	return HUD.IsValid() && (HUD->GetPanel() == EMagePanel::Inventory || HUD->GetPanel() == EMagePanel::Cosmetics);
+	return HUD.IsValid() && HUD->IsWindowOpen();
+}
+
+float SMageHud::GetCoveredFraction() const
+{
+	const float Width = GetTickSpaceGeometry().GetLocalSize().X;
+	const float Covered = !IsWindowOpen() ? 0.0f : WindowWidth + (IsFusing() ? PanelGap + PanelWidth : IsStashOpen() ? PanelGap + StashWidth : 0.0f);
+	return Width > 0.0f ? FMath::Min(Covered / Width, 1.0f) : 0.0f;
 }
 
 float SMageHud::GetWindowOverlap() const
@@ -455,9 +584,9 @@ float SMageHud::GetWindowOverlap() const
 
 TSharedRef<SWidget> SMageHud::MakeWindow()
 {
-	const auto Shown = [this](EMagePanel Panel)
+	const auto Shown = [this](bool bBag)
 	{
-		return TAttribute<EVisibility>::CreateLambda([this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
+		return TAttribute<EVisibility>::CreateLambda([this, bBag] { return IsWindowOpen() && HUD->IsBagOpen() == bBag ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
 	};
 
 	return SNew(SBox).WidthOverride(WindowWidth)
@@ -497,8 +626,8 @@ TSharedRef<SWidget> SMageHud::MakeWindow()
 			+ SVerticalBox::Slot().FillHeight(1.0f)
 			[
 				SNew(SOverlay)
-				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(EMagePanel::Inventory))[ MakeInventory() ] ]
-				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(EMagePanel::Cosmetics))[ MakeCosmetics() ] ]
+				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(true))[ MakeInventory() ] ]
+				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(false))[ MakeCosmetics() ] ]
 			]
 		]
 	];
@@ -506,7 +635,8 @@ TSharedRef<SWidget> SMageHud::MakeWindow()
 
 TSharedRef<SWidget> SMageHud::MakeTab(const FText& Label, EMagePanel Panel)
 {
-	const auto IsActive = [this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel; };
+	// The inventory is also open while using a station
+	const auto IsActive = [this, Panel] { return HUD.IsValid() && (Panel == EMagePanel::Inventory ? HUD->IsBagOpen() : HUD->GetPanel() == Panel); };
 	return SNew(SOverlay)
 		+ SOverlay::Slot()
 		[
@@ -534,28 +664,65 @@ TSharedRef<SWidget> SMageHud::MakeTab(const FText& Label, EMagePanel Panel)
 
 TSharedRef<SWidget> SMageHud::MakeInventory()
 {
-	const TSharedRef<SUniformGridPanel> Bag = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
-	for (int32 Index = 0; Index < MageItems::BagSize; ++Index)
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[ MakeEquipment() ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 20.0f, 0.0f, 0.0f)
+		[ MakeStorage(LOCTEXT("Bag", "Bag"), EMageStorage::Bag, MageItems::BagSize) ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeStorage(const FText& Label, EMageStorage Storage, int32 Size)
+{
+	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
+	for (int32 Index = 0; Index < Size; ++Index)
 	{
-		Bag->AddSlot(Index % 5, Index / 5)[ SNew(SBox).WidthOverride(100.0f).HeightOverride(100.0f)[ MakeCell(Index, false) ] ];
+		Grid->AddSlot(Index % 10, Index / 10)[ SNew(SBox).WidthOverride(53.0f).HeightOverride(53.0f)[ MakeCell(Index, Storage) ] ];
 	}
 
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[ MakeEquipment() ]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 14.0f, 0.0f, 6.0f)
+		+ SVerticalBox::Slot().AutoHeight().Padding(3.0f, 0.0f, 3.0f, 8.0f)
 		[
-			SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold)
-			.Text_Lambda([this]
-			{
-				int32 Used = 0;
-				for (int32 Index = 0; Index < MageItems::BagSize; ++Index)
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold)
+				.Text_Lambda([this, Label, Storage, Size]
 				{
-					Used += GetItem(Index, false).IsEmpty() ? 0 : 1;
-				}
-				return FText::Format(LOCTEXT("BagSpace", "Bag   {0} / {1}"), Used, MageItems::BagSize);
-			})
+					int32 Used = 0;
+					for (int32 Index = 0; Index < Size; ++Index)
+					{
+						Used += GetItem(Index, Storage).IsEmpty() ? 0 : 1;
+					}
+					return FText::Format(INVTEXT("{0}   {1} / {2}"), Label, Used, Size);
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).WidthOverride(84.0f).HeightOverride(34.0f)
+				[
+					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.OnClicked_Lambda([this, Storage] { SortItems(Storage); return FReply::Handled(); })
+					[ SNew(STextBlock).Font(Font(13)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Sort", "Sort")) ]
+				]
+			]
 		]
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Bag ];
+		+ SVerticalBox::Slot().AutoHeight()[ Grid ];
+}
+
+void SMageHud::SortItems(EMageStorage Storage)
+{
+	if (!GetController())
+	{
+		return;
+	}
+
+	if (IsFusing() && !HUD->IsMainWorn() && !GetMainItem().IsEmpty())
+	{
+		// The piece to be improved is still the same one, wherever it ends up
+		TArray<FMageItem> Sorted = GetState()->GetBag();
+		MageItems::Sort(Sorted);
+		HUD->ChoosePiece(Sorted.IndexOfByKey(GetMainItem()), false);
+	}
+	GetController()->ServerSortItems(Storage);
 }
 
 TSharedRef<SWidget> SMageHud::MakeEquipment()
@@ -590,7 +757,7 @@ TSharedRef<SWidget> SMageHud::MakeEquipment()
 	static_assert(UE_ARRAY_COUNT(Places) == MageItems::SlotCount);
 	for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
 	{
-		Place(Places[Index], MakeCell(Index, true));
+		Place(Places[Index], MakeCell(Index, EMageStorage::Equipment));
 	}
 
 	// The dishes in the corner, and what they are made of next to them
@@ -733,7 +900,12 @@ void SMageHud::Tick(const FGeometry& Geometry, const double Now, const float Del
 	SCompoundWidget::Tick(Geometry, Now, DeltaSeconds);
 
 	Details = FDetails();
-	if (!HUD.IsValid() || (HUD->GetPanel() != EMagePanel::Inventory && !IsFusing()))
+	if (const TSharedPtr<FMageItemDrag> Dragged = Drag.Pin())
+	{
+		DragPosition = FVector2f(Geometry.AbsoluteToLocal(Dragged->Position)) - FVector2f(DraggedSize * 0.5f);
+		return;
+	}
+	if (!HUD.IsValid() || !HUD->IsBagOpen())
 	{
 		return;
 	}
@@ -743,8 +915,8 @@ void SMageHud::Tick(const FGeometry& Geometry, const double Now, const float Del
 		if (Cell.Widget->IsHovered())
 		{
 			Details.Anchor = Cell.Widget;
-			DescribeItem(Cell.Index, Cell.bEquipment);
-			// An empty space of the bag has nothing to say
+			DescribeItem(Cell.Index, Cell.Storage);
+			// An empty space that is not worn has nothing to say
 			if (Details.Title.IsEmpty())
 			{
 				Details.Anchor.Reset();
@@ -768,9 +940,10 @@ void SMageHud::Tick(const FGeometry& Geometry, const double Now, const float Del
 	}
 }
 
-void SMageHud::DescribeItem(int32 Index, bool bEquipment)
+void SMageHud::DescribeItem(int32 Index, EMageStorage Storage)
 {
-	const FMageItem Item = GetItem(Index, bEquipment);
+	const bool bEquipment = Storage == EMageStorage::Equipment;
+	const FMageItem Item = GetItem(Index, Storage);
 	if (Item.IsEmpty())
 	{
 		if (bEquipment)
@@ -785,11 +958,15 @@ void SMageHud::DescribeItem(int32 Index, bool bEquipment)
 	Details.Color = MageItems::GetColor(Item.Rarity);
 	Details.Kind = FText::Format(LOCTEXT("ItemKind", "Level {0}     Power {1}"), Item.Level, MageItems::GetPower(Item));
 	Details.Value = FText::FromString(MageItems::DescribeValue(Item));
-	Details.Help = IsFusing() ? LOCTEXT("FuseClick", "Click to improve it") : bEquipment ? LOCTEXT("WornClick", "Click to take it off")
-		: LOCTEXT("BagClick", "Click to put it on\nShift + right click to destroy it");
+	const FText Send = IsFusing() ? LOCTEXT("FuseClick", "Ctrl + click to improve it")
+		: Storage == EMageStorage::Stash ? LOCTEXT("StashClick", "Ctrl + click to take it to the bag")
+		: IsStashOpen() ? LOCTEXT("StoreClick", "Ctrl + click to take it to the stash")
+		: bEquipment ? LOCTEXT("WornClick", "Ctrl + click to take it off") : LOCTEXT("BagClick", "Ctrl + click to put it on");
+	Details.Help = FText::Format(INVTEXT("{0}\n{1}{2}"), LOCTEXT("DragHelp", "Hold the left click to drag it"), Send,
+		Storage == EMageStorage::Bag ? LOCTEXT("DestroyClick", "\nShift + right click to destroy it") : FText::GetEmpty());
 	if (!bEquipment)
 	{
-		const FMageItem Worn = GetItem(static_cast<int32>(Item.Slot), true);
+		const FMageItem Worn = GetItem(static_cast<int32>(Item.Slot), EMageStorage::Equipment);
 		const float Difference = Worn.IsEmpty() ? 1.0f : MageItems::GetValue(Item) - MageItems::GetValue(Worn);
 		Details.Comparison = Worn.IsEmpty() ? LOCTEXT("NoneWorn", "You wear nothing there")
 			: FText::Format(LOCTEXT("NowWorn", "You wear: {0}"), FText::FromString(MageItems::DescribeValue(Worn)));
@@ -841,24 +1018,30 @@ FString SMageHud::GetPetIcon(EMagePetKind Kind)
 	return Kind == EMagePetKind::KingSlime ? TEXT("KingSlime") : TEXT("LittleSlime");
 }
 
-TSharedRef<SWidget> SMageHud::MakeItems()
+TSharedRef<SWidget> SMageHud::MakeStash()
 {
-	const auto Fill = [this](const TSharedRef<SUniformGridPanel>& Grid, int32 Count, bool bEquipment)
-	{
-		for (int32 Index = 0; Index < Count; ++Index)
-		{
-			Grid->AddSlot(Index % 5, Index / 5)[ SNew(SBox).WidthOverride(62.0f).HeightOverride(62.0f)[ MakeCell(Index, bEquipment) ] ];
-		}
-	};
-	const TSharedRef<SUniformGridPanel> Worn = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
-	Fill(Worn, MageItems::SlotCount, true);
-	const TSharedRef<SUniformGridPanel> Bag = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
-	Fill(Bag, MageItems::BagSize, false);
+	return MakeStorage(LOCTEXT("Stored", "Stored"), EMageStorage::Stash, MageItems::StashSize);
+}
 
-	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[ Worn ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 6.0f)[ SNew(STextBlock).Font(Font(13)).Text(LOCTEXT("Bag", "Bag")) ]
-		+ SVerticalBox::Slot().AutoHeight()[ Bag ];
+TSharedRef<SWidget> SMageHud::MakeFusionSlot()
+{
+	return SNew(SMageCell).Highlight(&HighlightFrame)
+		.OnPressed([this](const FPointerEvent& Event)
+		{
+			if (HUD.IsValid() && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+			{
+				HUD->ChoosePiece(INDEX_NONE, false);
+			}
+		})
+		.CanDrop([](const FMageItemDrag& Dragged) { return Dragged.From != EMageStorage::Stash; })
+		.OnDropped([this](const FMageItemDrag& Dragged)
+		{
+			if (HUD.IsValid())
+			{
+				HUD->ChoosePiece(Dragged.Index, Dragged.From == EMageStorage::Equipment);
+			}
+		})
+		[ MakeItemLook([this] { return GetMainItem(); }) ];
 }
 
 TSharedRef<SWidget> SMageHud::MakeFusion()
@@ -869,7 +1052,8 @@ TSharedRef<SWidget> SMageHud::MakeFusion()
 			SNew(STextBlock).Font(Font(13))
 			.Text_Lambda([this] { return FText::Format(LOCTEXT("CraftingLevel", "Crafting level: {0}"), GetState() ? GetState()->GetTrade(EMageTrade::Crafting).Level : 1); })
 		]
-		+ SVerticalBox::Slot().AutoHeight()[ MakeItems() ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 8.0f, 0.0f, 0.0f)
+		[ SNew(SBox).WidthOverride(110.0f).HeightOverride(110.0f)[ MakeFusionSlot() ] ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 8.0f)
 		[
 			SNew(SBox).HeightOverride(126.0f)
@@ -883,10 +1067,10 @@ TSharedRef<SWidget> SMageHud::MakeFusion()
 				.IsEnabled_Lambda([this] { return CanFuse(); })
 				.OnClicked_Lambda([this]
 				{
-					AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+					AMagePlayerController* Player = GetController();
 					if (Player && CanFuse())
 					{
-						Player->ServerFuse(HUD->GetMainIndex(), HUD->IsMainWorn(), GetItem(HUD->GetMainIndex(), HUD->IsMainWorn()));
+						Player->ServerFuse(HUD->GetMainIndex(), HUD->IsMainWorn(), GetMainItem());
 					}
 					return FReply::Handled();
 				})
@@ -965,6 +1149,16 @@ bool SMageHud::IsFusing() const
 	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Fusion;
 }
 
+bool SMageHud::IsStashOpen() const
+{
+	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Stash;
+}
+
+FMageItem SMageHud::GetMainItem() const
+{
+	return HUD.IsValid() ? GetItem(HUD->GetMainIndex(), HUD->IsMainWorn() ? EMageStorage::Equipment : EMageStorage::Bag) : FMageItem();
+}
+
 bool SMageHud::CanFuse() const
 {
 	return HUD.IsValid() && GetState() && GetState()->FindFusionMaterials(HUD->GetMainIndex(), HUD->IsMainWorn()).Num() >= MageItems::FusionMaterials;
@@ -972,10 +1166,10 @@ bool SMageHud::CanFuse() const
 
 FText SMageHud::DescribeFusion() const
 {
-	const FMageItem Main = HUD.IsValid() ? GetItem(HUD->GetMainIndex(), HUD->IsMainWorn()) : FMageItem();
+	const FMageItem Main = GetMainItem();
 	if (Main.IsEmpty())
 	{
-		return LOCTEXT("FusionHelp", "Click on the piece you want to improve.\nIt takes 3 more of the same kind and\nrarity from your bag.");
+		return LOCTEXT("FusionHelp", "Drag here the piece you want to improve,\nor press Ctrl + click on it. It takes 3 more\nof the same kind and rarity from your bag.");
 	}
 	if (!MageItems::CanBeFused(Main))
 	{
@@ -990,86 +1184,165 @@ FText SMageHud::DescribeFusion() const
 		MageItems::GetFusionChance(Main.Rarity, GetState()->GetTrade(EMageTrade::Crafting).Level) * 100.0f));
 }
 
-TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, bool bEquipment)
+TSharedRef<SWidget> SMageHud::MakeItemLook(const TFunction<FMageItem()>& GetShown)
 {
-	const TSharedRef<SBorder> Cell = SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0.0f)
-		.OnMouseButtonDown_Lambda([this, Index, bEquipment](const FGeometry&, const FPointerEvent& Event) { return OnCellClicked(Event, Index, bEquipment); })
-		// Otherwise the second click of a fast pair would reach the game
-		.OnMouseDoubleClick_Lambda([this, Index, bEquipment](const FGeometry&, const FPointerEvent& Event) { return OnCellClicked(Event, Index, bEquipment); });
-	Cell->SetContent(
-		SNew(SOverlay)
+	return SNew(SOverlay)
 		+ SOverlay::Slot()
 		[
-			SNew(SImage).Image_Lambda([this, Index, bEquipment]() -> const FSlateBrush*
+			SNew(SImage).Image_Lambda([this, GetShown]() -> const FSlateBrush*
 			{
-				const FMageItem Item = GetItem(Index, bEquipment);
+				const FMageItem Item = GetShown();
 				return Item.IsEmpty() ? &SlotFrame : &RarityFrames[static_cast<int32>(Item.Rarity)];
 			})
 		]
-		+ SOverlay::Slot().Padding(8.0f)
+		+ SOverlay::Slot().Padding(5.0f)
 		[
-			SNew(SMageIcon)
-			.Image_Lambda([this, Index, bEquipment]() -> const FSlateBrush*
+			SNew(SMageIcon).Image_Lambda([this, GetShown]() -> const FSlateBrush*
 			{
-				const FMageItem Item = GetItem(Index, bEquipment);
-				return !Item.IsEmpty() ? GetIcon(GetItemIcon(Item.Slot)) : bEquipment ? GetIcon(GetItemIcon(static_cast<EMageItemSlot>(Index))) : nullptr;
+				const FMageItem Item = GetShown();
+				return Item.IsEmpty() ? nullptr : GetIcon(GetItemIcon(Item.Slot));
 			})
-			// What goes in an empty slot is only hinted
-			.Color_Lambda([this, Index, bEquipment] { return GetItem(Index, bEquipment).IsEmpty() ? FLinearColor(1.0f, 1.0f, 1.0f, 0.12f) : FLinearColor::White; })
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(7.0f, 3.0f)
 		[
-			SNew(STextBlock).Font(Font(11))
-			.Text_Lambda([this, Index, bEquipment]
+			SNew(STextBlock).Font(Font(11)).Text_Lambda([GetShown]
 			{
-				const FMageItem Item = GetItem(Index, bEquipment);
+				const FMageItem Item = GetShown();
 				return Item.IsEmpty() ? FText::GetEmpty() : FText::Format(LOCTEXT("CellLevel", "Lv {0}"), Item.Level);
 			})
-		]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeDragged()
+{
+	return SNew(SBox).WidthOverride(DraggedSize).HeightOverride(DraggedSize)
+		.Visibility_Lambda([this] { return Drag.IsValid() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		[
+			MakeItemLook([this]
+			{
+				const TSharedPtr<FMageItemDrag> Dragged = Drag.Pin();
+				return Dragged ? Dragged->Item : FMageItem();
+			})
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, EMageStorage Storage)
+{
+	const TSharedRef<SOverlay> Look = SNew(SOverlay)
 		+ SOverlay::Slot()
 		[
-			SNew(SImage).Image(&HighlightFrame)
-			.Visibility_Lambda([this, Weak = TWeakPtr<SWidget>(Cell)] { return Details.Anchor.IsValid() && Details.Anchor == Weak.Pin() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-		]
-		+ SOverlay::Slot()
+			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0.0f)
+			// What is being dragged is only hinted in the space it comes from
+			.ColorAndOpacity_Lambda([this, Index, Storage]
+			{
+				const TSharedPtr<FMageItemDrag> Dragged = Drag.Pin();
+				return Dragged && Dragged->From == Storage && Dragged->Index == Index ? FLinearColor(1.0f, 1.0f, 1.0f, 0.3f) : FLinearColor::White;
+			})
+			[ MakeItemLook([this, Index, Storage] { return GetItem(Index, Storage); }) ]
+		];
+	if (Storage == EMageStorage::Equipment)
+	{
+		// And so is what goes in an empty slot
+		Look->AddSlot().Padding(5.0f)
 		[
-			SNew(SImage).Image(&MainFrame)
-			.Visibility_Lambda([this, Index, bEquipment] { return IsFusing() && HUD->GetMainIndex() == Index && HUD->IsMainWorn() == bEquipment ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-		]);
-	Cells.Add({ Cell, Index, bEquipment });
+			SNew(SMageIcon).Image(GetIcon(GetItemIcon(static_cast<EMageItemSlot>(Index)))).Color(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f))
+			.Visibility_Lambda([this, Index, Storage] { return GetItem(Index, Storage).IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		];
+	}
+
+	const TSharedRef<SWidget> Cell = SNew(SMageCell).Highlight(&HighlightFrame)
+		.OnPressed([this, Index, Storage](const FPointerEvent& Event) { OnCellPressed(Event, Index, Storage); })
+		.OnDragged([this, Index, Storage](const FPointerEvent& Event) -> TSharedPtr<FMageItemDrag>
+		{
+			const FMageItem Item = GetItem(Index, Storage);
+			if (Item.IsEmpty())
+			{
+				return nullptr;
+			}
+			const TSharedRef<FMageItemDrag> Dragged = MakeShared<FMageItemDrag>(Storage, Index, Item, FVector2f(Event.GetScreenSpacePosition()));
+			Drag = Dragged;
+			return Dragged;
+		})
+		.CanDrop([this, Index, Storage](const FMageItemDrag& Dragged) { return GetState() && GetState()->CanMoveItem(Dragged.From, Dragged.Index, Storage, Index); })
+		.OnDropped([this, Index, Storage](const FMageItemDrag& Dragged) { DropItem(Dragged, Storage, Index); })
+		[ Look ];
+
+	Look->AddSlot()
+	[
+		SNew(SImage).Image(&HighlightFrame)
+		.Visibility_Lambda([this, Weak = TWeakPtr<SWidget>(Cell)] { return Details.Anchor.IsValid() && Details.Anchor == Weak.Pin() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+	];
+	Look->AddSlot()
+	[
+		SNew(SImage).Image(&MainFrame)
+		.Visibility_Lambda([this, Index, Storage]
+		{
+			return IsFusing() && HUD->GetMainIndex() == Index && Storage == (HUD->IsMainWorn() ? EMageStorage::Equipment : EMageStorage::Bag)
+				? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+		})
+	];
+	Cells.Add({ Cell, Index, Storage });
 	return Cell;
 }
 
-FMageItem SMageHud::GetItem(int32 Index, bool bEquipment) const
+FMageItem SMageHud::GetItem(int32 Index, EMageStorage Storage) const
 {
 	const AMagePlayerState* State = GetState();
-	const TArray<FMageItem>* From = !State ? nullptr : bEquipment ? &State->GetEquipment() : &State->GetBag();
-	return From && From->IsValidIndex(Index) ? (*From)[Index] : FMageItem();
+	return State && State->GetStorage(Storage).IsValidIndex(Index) ? State->GetStorage(Storage)[Index] : FMageItem();
 }
 
-FReply SMageHud::OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment)
+void SMageHud::OnCellPressed(const FPointerEvent& Event, int32 Index, EMageStorage Storage)
 {
-	AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+	if (Event.GetEffectingButton() == EKeys::LeftMouseButton && Event.IsControlDown())
+	{
+		SendItem(Index, Storage);
+	}
+	else if (GetController() && Storage == EMageStorage::Bag && Event.GetEffectingButton() == EKeys::RightMouseButton && Event.IsShiftDown())
+	{
+		GetController()->ServerDestroyItem(Index);
+	}
+}
+
+void SMageHud::SendItem(int32 Index, EMageStorage Storage)
+{
+	const FMageItem Item = GetItem(Index, Storage);
+	if (Item.IsEmpty() || !GetController())
+	{
+		return;
+	}
+
 	if (IsFusing())
 	{
-		HUD->ChoosePiece(Index, bEquipment);
+		HUD->ChoosePiece(Index, Storage == EMageStorage::Equipment);
+		return;
 	}
-	else if (Player && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+	const EMageStorage To = IsStashOpen() ? (Storage == EMageStorage::Stash ? EMageStorage::Bag : EMageStorage::Stash)
+		: Storage == EMageStorage::Equipment ? EMageStorage::Bag : EMageStorage::Equipment;
+	// The server chooses the space, since several can be sent before the first one arrives
+	GetController()->ServerMoveItem(Storage, Index, Item, To, INDEX_NONE);
+}
+
+void SMageHud::DropItem(const FMageItemDrag& Dragged, EMageStorage Storage, int32 Index)
+{
+	if (!GetController())
 	{
-		if (bEquipment)
-		{
-			Player->ServerUnequip(static_cast<EMageItemSlot>(Index));
-		}
-		else
-		{
-			Player->ServerEquip(Index);
-		}
+		return;
 	}
-	else if (Player && !bEquipment && Event.GetEffectingButton() == EKeys::RightMouseButton && Event.IsShiftDown())
+
+	GetController()->ServerMoveItem(Dragged.From, Dragged.Index, Dragged.Item, Storage, Index);
+	if (IsFusing())
 	{
-		Player->ServerDestroyItem(Index);
+		// The piece to be improved is still the same one, wherever it is now
+		const EMageStorage Main = HUD->IsMainWorn() ? EMageStorage::Equipment : EMageStorage::Bag;
+		if (Main == Dragged.From && HUD->GetMainIndex() == Dragged.Index)
+		{
+			HUD->ChoosePiece(Index, Storage == EMageStorage::Equipment);
+		}
+		else if (Main == Storage && HUD->GetMainIndex() == Index)
+		{
+			HUD->ChoosePiece(Dragged.Index, Dragged.From == EMageStorage::Equipment);
+		}
 	}
-	return FReply::Handled();
 }
 
 TSharedRef<SWidget> SMageHud::MakeSkills()
@@ -1131,7 +1404,7 @@ TSharedRef<SWidget> SMageHud::MakeCharacter()
 				FString Bonuses;
 				for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
 				{
-					if (const FMageItem Item = GetItem(Index, true); !Item.IsEmpty())
+					if (const FMageItem Item = GetItem(Index, EMageStorage::Equipment); !Item.IsEmpty())
 					{
 						Bonuses += TEXT("\n") + MageItems::DescribeValue(Item);
 					}
@@ -1153,6 +1426,11 @@ const AMagePlayerState* SMageHud::GetState() const
 {
 	const APlayerController* Owner = HUD.IsValid() ? HUD->GetOwningPlayerController() : nullptr;
 	return Owner ? Owner->GetPlayerState<AMagePlayerState>() : nullptr;
+}
+
+AMagePlayerController* SMageHud::GetController() const
+{
+	return HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
 }
 
 FMageClassInfo SMageHud::GetClass() const

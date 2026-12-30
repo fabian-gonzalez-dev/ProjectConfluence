@@ -123,6 +123,18 @@ int32 MageItems::GetFusionExperience(EMageRarity Rarity)
 	return Rarities[static_cast<int32>(Rarity)].FusionExperience;
 }
 
+void MageItems::Sort(TArray<FMageItem>& Items)
+{
+	Items.StableSort([](const FMageItem& A, const FMageItem& B)
+	{
+		if (A.IsEmpty() || B.IsEmpty())
+		{
+			return !A.IsEmpty() && B.IsEmpty();
+		}
+		return A.Slot != B.Slot ? A.Slot < B.Slot : A.Rarity != B.Rarity ? A.Rarity > B.Rarity : A.Level > B.Level;
+	});
+}
+
 FMageItem MageItems::Validate(const FMageItem& Item)
 {
 	const bool bValid = Item.Slot < EMageItemSlot::Count && Item.Rarity < EMageRarity::Count && Item.Level > 0 && Item.Level <= 100;

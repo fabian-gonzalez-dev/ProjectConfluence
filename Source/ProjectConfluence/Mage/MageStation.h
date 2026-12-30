@@ -7,7 +7,7 @@
 
 class UStaticMeshComponent;
 
-/** Place in the city where something is made from its own window. Each kind only adds its looks */
+/** Place in the city that is used from its own window. Each kind only adds its looks */
 UCLASS(Abstract)
 class AMageStation : public AActor
 {
@@ -58,6 +58,17 @@ class AMageCraftingStation : public AMageStation
 public:
 
 	AMageCraftingStation();
+};
+
+/** Where each player keeps the pieces they do not carry. A chest */
+UCLASS()
+class AMageStashStation : public AMageStation
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageStashStation();
 };
 
 /** Where ingredients become dishes. A pot over a fire, with a table */

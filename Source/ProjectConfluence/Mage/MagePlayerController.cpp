@@ -70,6 +70,10 @@ void AMagePlayerController::OnInteract()
 	{
 		OnPanelKey(EMagePanel::Fusion);
 	}
+	else if (Body && AMageStation::IsNear<AMageStashStation>(Body))
+	{
+		OnPanelKey(EMagePanel::Stash);
+	}
 	else if (Body && AMageStation::IsNear<AMageCookingStation>(Body))
 	{
 		OnPanelKey(EMagePanel::Cooking);
@@ -98,8 +102,8 @@ void AMagePlayerController::OnPanelKey(EMagePanel Panel)
 {
 	if (AMageHUD* HUD = GetHUD<AMageHUD>())
 	{
-		// The key of the inventory also closes its other tab
-		HUD->TogglePanel(Panel == EMagePanel::Inventory && HUD->GetPanel() == EMagePanel::Cosmetics ? EMagePanel::Cosmetics : Panel);
+		// The key of the inventory also closes its other tab, and the stations that are used with it
+		HUD->TogglePanel(Panel == EMagePanel::Inventory && HUD->IsWindowOpen() ? HUD->GetPanel() : Panel);
 	}
 }
 
@@ -127,12 +131,12 @@ void AMagePlayerController::LoadProgress()
 		Progress->Pet = EMagePetKind::KingSlime;
 	}
 	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades, Progress->Food,
-		Progress->Pets, Progress->Pet);
+		Progress->Pets, Progress->Pet, Progress->Stash);
 }
 
 void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
 	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food,
-	const TArray<EMagePetKind>& Pets, EMagePetKind Pet)
+	const TArray<EMagePetKind>& Pets, EMagePetKind Pet, const TArray<FMageItem>& Stash)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!State || State->IsRestored())
@@ -140,7 +144,7 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet);
+	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet, Stash);
 	MageClass = State->GetMageClass();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
@@ -154,7 +158,7 @@ void AMagePlayerController::SaveProgress()
 	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!Progress || !State || !State->IsRestored()
 		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
-			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Trades == State->GetTrades()
+			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Stash == State->GetStash() && Progress->Trades == State->GetTrades()
 			&& Progress->Pets == State->GetPets() && Progress->Pet == State->GetPet() && Progress->Food == State->GetFood()))
 	{
 		return;
@@ -165,6 +169,7 @@ void AMagePlayerController::SaveProgress()
 	Progress->MageClass = State->GetMageClass();
 	Progress->Bag = State->GetBag();
 	Progress->Equipment = State->GetEquipment();
+	Progress->Stash = State->GetStash();
 	Progress->Trades = State->GetTrades();
 	Progress->Pets = State->GetPets();
 	Progress->Pet = State->GetPet();
@@ -172,19 +177,37 @@ void AMagePlayerController::SaveProgress()
 	UGameplayStatics::SaveGameToSlot(Progress, GetSaveSlot(), 0);
 }
 
-void AMagePlayerController::ServerEquip_Implementation(int32 BagIndex)
+bool AMagePlayerController::CanUseStash() const
 {
-	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	const AMageCharacter* Body = GetPawn<AMageCharacter>();
+	return Body && Body->IsAlive() && AMageStation::IsNear<AMageStashStation>(Body);
+}
+
+void AMagePlayerController::ServerSortItems_Implementation(EMageStorage Storage)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (State && (Storage != EMageStorage::Stash || CanUseStash()))
 	{
-		State->Equip(BagIndex);
+		State->SortItems(Storage);
 	}
 }
 
-void AMagePlayerController::ServerUnequip_Implementation(EMageItemSlot Slot)
+void AMagePlayerController::ServerMoveItem_Implementation(EMageStorage From, int32 FromIndex, const FMageItem& Item, EMageStorage To, int32 ToIndex)
 {
-	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (!State || Item.IsEmpty() || !State->GetStorage(From).IsValidIndex(FromIndex) || !(State->GetStorage(From)[FromIndex] == Item))
 	{
-		State->Unequip(Slot);
+		return;
+	}
+
+	if ((From == EMageStorage::Stash || To == EMageStorage::Stash) && !CanUseStash())
+	{
+		return;
+	}
+
+	if (!State->MoveItem(From, FromIndex, To, ToIndex) && ToIndex == INDEX_NONE)
+	{
+		ClientWarn(To == EMageStorage::Stash ? TEXT("The stash is full") : TEXT("The bag is full"));
 	}
 }
 

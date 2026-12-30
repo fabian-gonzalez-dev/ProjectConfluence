@@ -120,8 +120,10 @@ Controls:
 | E | Ultimate |
 | Wheel | Zoom |
 | Left click on the name of a piece on the ground | Pick it up |
-| F | Use the altar, the crafting station or the cooking station |
+| F | Use the altar, the stash, the crafting station or the cooking station |
 | R | Eat |
+| Hold the left click on a piece, in the inventory | Drag it to another space |
+| Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off |
 | I, K, C | Open the inventory, skills or character window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
 
@@ -131,8 +133,9 @@ Interface:
 - Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana. Next to them, the food with its key, amount and cooldown.
 - Bottom right: buttons for inventory, skills and character.
 - The inventory takes the whole right side of the screen and has two tabs:
-  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Hovering over a piece shows a card with its level, power, stat and what is worn in its place. A click puts a piece on or takes it off, and Shift + right click destroys it.
+  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Hovering over a piece shows a card with its level, power, stat and what is worn in its place. A piece is dragged to any space where it fits, and if there was another one they change places. A click without dragging does nothing, and Shift + right click destroys a piece of the bag.
   - Cosmetics: for now, only the skin of the pet.
+- The stash and the crafting station open next to the inventory, so that pieces can be dragged between them.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
 
@@ -162,7 +165,7 @@ Killing monsters gives experience (XP):
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag, equipment, secondary skills, food and pets are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag, equipment, stash, secondary skills, food and pets are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -207,7 +210,9 @@ Only stats. There is one piece per slot, and each slot improves a different stat
 - The values are multiplied by the rarity, and grow 10 % per level of the piece.
 - Every class uses the same pieces with the same values. The rule that all classes have the same damage and attack speed refers to the values without equipment.
 - Each piece has a power: 10 for a common one of level 1, multiplied in the same way. The power of the player is the sum of what they wear, and will be needed to reach the next zones.
-- The bag has 20 spaces. Bag and equipment are saved with the rest of the progress.
+- The bag has 50 spaces. Bag, equipment and stash are saved with the rest of the progress.
+- The stash is a chest in the city with 100 more spaces. Each player only sees their own pieces, and it can only be used next to it.
+- The bag and the stash each have a button that sorts their pieces: by kind (in the order of the table above), then the best rarity first, and then the highest level.
 
 **How are they obtained?**
 
@@ -230,7 +235,7 @@ Monsters only drop common and uncommon pieces. The better ones are crafted by fu
 
 At the crafting station in the city, next to the path to the portal.
 
-- You choose a main piece, from the bag or worn, and it takes 3 more of the same kind and rarity from the bag, the lowest levels first. Worn pieces are never used as materials.
+- You choose a main piece, from the bag or worn, by dragging it to the station or with Ctrl + click. It takes 3 more of the same kind and rarity from the bag, the lowest levels first. Worn pieces are never used as materials.
 - If it works, the main piece goes up one rarity and keeps its level.
 - If it fails, the 3 materials are lost and the main piece is kept.
 - Each crafting level above the first adds 1 point to every chance.
@@ -283,6 +288,7 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 - The altar where elements are combined is in the city, next to the path to the portal.
 - The crafting station is in the city too, on the other side of the path.
 - The cooking station is in the city, next to the fountain.
+- The stash is on the other side of the fountain.
 - Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 

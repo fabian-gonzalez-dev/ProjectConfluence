@@ -32,6 +32,9 @@ public:
 	TArray<FMageItem> Equipment;
 
 	UPROPERTY()
+	TArray<FMageItem> Stash;
+
+	UPROPERTY()
 	TArray<FMageTradeProgress> Trades;
 
 	/** Only in old files, from when the King Slime gave the only pet. Becomes part of Pets when loading */

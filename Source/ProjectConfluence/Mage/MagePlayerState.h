@@ -32,7 +32,7 @@ public:
 	/** Server only. Puts back what the player had saved on their computer */
 	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
 		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {}, const TArray<int32>& SavedFood = {},
-		const TArray<EMagePetKind>& SavedPets = {}, EMagePetKind SavedPet = EMagePetKind::LittleSlime);
+		const TArray<EMagePetKind>& SavedPets = {}, EMagePetKind SavedPet = EMagePetKind::LittleSlime, const TArray<FMageItem>& SavedStash = {});
 
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
@@ -46,6 +46,20 @@ public:
 
 	/** Indexed by EMageItemSlot */
 	const TArray<FMageItem>& GetEquipment() const { return Equipment; }
+
+	/** Like the bag, but it stays in the city */
+	const TArray<FMageItem>& GetStash() const { return Stash; }
+
+	const TArray<FMageItem>& GetStorage(EMageStorage Storage) const
+	{
+		return Storage == EMageStorage::Equipment ? Equipment : Storage == EMageStorage::Stash ? Stash : Bag;
+	}
+
+	/** Where a piece goes when no space was chosen: worn, in its slot, and otherwise in the first empty one. INDEX_NONE if it is full */
+	int32 FindSpace(const FMageItem& Item, EMageStorage Storage) const;
+
+	/** Whether both spaces exist and what is in each one can be in the other */
+	bool CanMoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex) const;
 
 	/** Improvement given by the piece worn in a slot, or zero */
 	float GetBonus(EMageItemSlot Slot) const { return MageItems::GetValue(Equipment[static_cast<int32>(Slot)]); }
@@ -95,9 +109,10 @@ public:
 
 	/** False if the bag is full */
 	bool AddItem(const FMageItem& Item);
-	/** What was worn takes its place in the bag */
-	void Equip(int32 BagIndex);
-	void Unequip(EMageItemSlot Slot);
+	/** What was there takes its place. Without a ToIndex it goes where FindSpace says. False if it cannot be there */
+	bool MoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex = INDEX_NONE);
+	/** Only the bag and the stash: what is worn has its own places */
+	void SortItems(EMageStorage Storage);
 	void DestroyItem(int32 BagIndex);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -105,6 +120,7 @@ public:
 private:
 
 	void OnEquipmentChanged();
+	TArray<FMageItem>& EditStorage(EMageStorage Storage) { return const_cast<TArray<FMageItem>&>(GetStorage(Storage)); }
 
 	// Only sent to their owner
 	UPROPERTY(Replicated)
@@ -112,6 +128,9 @@ private:
 
 	UPROPERTY(Replicated)
 	TArray<FMageItem> Equipment;
+
+	UPROPERTY(Replicated)
+	TArray<FMageItem> Stash;
 
 	UPROPERTY(Replicated)
 	TArray<int32> Food;

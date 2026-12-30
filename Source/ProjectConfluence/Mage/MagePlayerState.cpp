@@ -7,6 +7,7 @@
 AMagePlayerState::AMagePlayerState()
 {
 	Bag.SetNum(MageItems::BagSize);
+	Stash.SetNum(MageItems::StashSize);
 	Equipment.SetNum(MageItems::SlotCount);
 	Trades.SetNum(static_cast<int32>(EMageTrade::Count));
 	Food.SetNumZeroed(MageFood::KindCount);
@@ -23,6 +24,7 @@ void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AMagePlayerState, Pet);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Bag, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Equipment, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMagePlayerState, Stash, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Trades, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Food, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Pets, COND_OwnerOnly);
@@ -58,7 +60,7 @@ void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
 
 void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
 	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment, const TArray<FMageTradeProgress>& SavedTrades, const TArray<int32>& SavedFood,
-	const TArray<EMagePetKind>& SavedPets, EMagePetKind SavedPet)
+	const TArray<EMagePetKind>& SavedPets, EMagePetKind SavedPet, const TArray<FMageItem>& SavedStash)
 {
 	if (!HasAuthority() || bRestored)
 	{
@@ -73,6 +75,10 @@ void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageCla
 	for (int32 Index = 0; Index < Bag.Num() && Index < SavedBag.Num(); ++Index)
 	{
 		Bag[Index] = MageItems::Validate(SavedBag[Index]);
+	}
+	for (int32 Index = 0; Index < Stash.Num() && Index < SavedStash.Num(); ++Index)
+	{
+		Stash[Index] = MageItems::Validate(SavedStash[Index]);
 	}
 	for (int32 Index = 0; Index < Equipment.Num() && Index < SavedEquipment.Num(); ++Index)
 	{
@@ -186,33 +192,69 @@ int32 AMagePlayerState::GetPower() const
 
 bool AMagePlayerState::AddItem(const FMageItem& Item)
 {
-	FMageItem* Space = Bag.FindByPredicate([](const FMageItem& Each) { return Each.IsEmpty(); });
-	if (!Space)
+	const int32 Space = FindSpace(Item, EMageStorage::Bag);
+	if (Space == INDEX_NONE)
 	{
 		return false;
 	}
 
-	*Space = Item;
+	Bag[Space] = Item;
 	ForceNetUpdate();
 	return true;
 }
 
-void AMagePlayerState::Equip(int32 BagIndex)
+int32 AMagePlayerState::FindSpace(const FMageItem& Item, EMageStorage Storage) const
 {
-	if (Bag.IsValidIndex(BagIndex) && !Bag[BagIndex].IsEmpty())
-	{
-		Swap(Bag[BagIndex], Equipment[static_cast<int32>(Bag[BagIndex].Slot)]);
-		OnEquipmentChanged();
-	}
+	return Storage == EMageStorage::Equipment ? static_cast<int32>(Item.Slot)
+		: GetStorage(Storage).IndexOfByPredicate([](const FMageItem& Each) { return Each.IsEmpty(); });
 }
 
-void AMagePlayerState::Unequip(EMageItemSlot Slot)
+bool AMagePlayerState::CanMoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex) const
 {
-	const int32 Index = static_cast<int32>(Slot);
-	if (Equipment.IsValidIndex(Index) && !Equipment[Index].IsEmpty() && AddItem(Equipment[Index]))
+	const TArray<FMageItem>& Source = GetStorage(From);
+	const TArray<FMageItem>& Target = GetStorage(To);
+	if (!Source.IsValidIndex(FromIndex) || !Target.IsValidIndex(ToIndex) || Source[FromIndex].IsEmpty() || (From == To && FromIndex == ToIndex))
 	{
-		Equipment[Index] = FMageItem();
+		return false;
+	}
+
+	auto Fits = [](const FMageItem& Item, EMageStorage Storage, int32 Index)
+	{
+		return Storage != EMageStorage::Equipment || Item.IsEmpty() || static_cast<int32>(Item.Slot) == Index;
+	};
+	return Fits(Source[FromIndex], To, ToIndex) && Fits(Target[ToIndex], From, FromIndex);
+}
+
+bool AMagePlayerState::MoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex)
+{
+	TArray<FMageItem>& Source = EditStorage(From);
+	if (ToIndex == INDEX_NONE && Source.IsValidIndex(FromIndex))
+	{
+		ToIndex = FindSpace(Source[FromIndex], To);
+	}
+	if (!HasAuthority() || !CanMoveItem(From, FromIndex, To, ToIndex))
+	{
+		return false;
+	}
+
+	Swap(Source[FromIndex], EditStorage(To)[ToIndex]);
+	if (From == EMageStorage::Equipment || To == EMageStorage::Equipment)
+	{
 		OnEquipmentChanged();
+	}
+	else
+	{
+		ForceNetUpdate();
+	}
+	return true;
+}
+
+void AMagePlayerState::SortItems(EMageStorage Storage)
+{
+	if (HasAuthority() && Storage != EMageStorage::Equipment)
+	{
+		MageItems::Sort(EditStorage(Storage));
+		ForceNetUpdate();
 	}
 }
 

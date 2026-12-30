@@ -32,6 +32,16 @@ enum class EMageRarity : uint8
 	Count UMETA(Hidden)
 };
 
+/** Where a player keeps pieces */
+UENUM()
+enum class EMageStorage : uint8
+{
+	Bag,
+	Equipment,
+	/** Only within reach next to the one in the city */
+	Stash
+};
+
 /** A piece of equipment. Its values are calculated from these three, so nothing else has to be saved or sent */
 USTRUCT()
 struct FMageItem
@@ -54,7 +64,8 @@ struct FMageItem
 
 namespace MageItems
 {
-	constexpr int32 BagSize = 20;
+	constexpr int32 BagSize = 50;
+	constexpr int32 StashSize = 100;
 	constexpr int32 SlotCount = static_cast<int32>(EMageItemSlot::Count);
 
 	/** Extra damage of a critical hit */
@@ -89,6 +100,9 @@ namespace MageItems
 
 	/** Crafting experience of trying it, whether it works or not */
 	int32 GetFusionExperience(EMageRarity Rarity);
+
+	/** By kind, in the order of EMageItemSlot, then the best rarity first and then the highest level. The empty spaces go last */
+	void Sort(TArray<FMageItem>& Items);
 
 	/** Empty if it could not exist, e.g. from a modified file */
 	FMageItem Validate(const FMageItem& Item);

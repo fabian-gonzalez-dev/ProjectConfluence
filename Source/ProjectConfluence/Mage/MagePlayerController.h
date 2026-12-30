@@ -28,11 +28,14 @@ public:
 	/** Chosen camera distance. Kept here so that it survives a respawn */
 	float GetCameraDistance() const { return CameraDistance; }
 
+	/** Item is what the player sees there, so that a late move never takes another piece. Without a ToIndex it goes to the first
+	 *  empty space, or to its slot if it is put on. The stash has to be nearby */
 	UFUNCTION(Server, Reliable)
-	void ServerEquip(int32 BagIndex);
+	void ServerMoveItem(EMageStorage From, int32 FromIndex, const FMageItem& Item, EMageStorage To, int32 ToIndex);
 
+	/** The bag or the stash, which has to be nearby */
 	UFUNCTION(Server, Reliable)
-	void ServerUnequip(EMageItemSlot Slot);
+	void ServerSortItems(EMageStorage Storage);
 
 	UFUNCTION(Server, Reliable)
 	void ServerDestroyItem(int32 BagIndex);
@@ -103,6 +106,8 @@ protected:
 
 private:
 
+	bool CanUseStash() const;
+
 	/** Picks up the piece whose name is at that point of the screen. False if there is none */
 	bool ClickLootAt(const FVector2D& Screen);
 
@@ -120,7 +125,8 @@ private:
 	/** The progress travels with each player, so the server trusts what they bring */
 	UFUNCTION(Server, Reliable)
 	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
-		const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food, const TArray<EMagePetKind>& Pets, EMagePetKind Pet);
+		const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food, const TArray<EMagePetKind>& Pets, EMagePetKind Pet,
+		const TArray<FMageItem>& Stash);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;
