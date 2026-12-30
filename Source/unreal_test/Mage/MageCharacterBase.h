@@ -7,6 +7,7 @@
 
 class UAbilitySystemComponent;
 class UMageAttributeSet;
+enum class EMageItemSlot : uint8;
 struct FOnAttributeChangeData;
 
 /** Anything with health that takes part in combat: players and enemies */
@@ -26,6 +27,9 @@ public:
 
 	/** Players only fight enemies and vice versa, so there is no friendly fire */
 	bool IsHostileTo(const AMageCharacterBase* Other) const { return Other && Other->bIsEnemy != bIsEnemy; }
+
+	/** Improvement given by the equipment. Monsters have none */
+	virtual float GetItemBonus(EMageItemSlot Slot) const { return 0.0f; }
 
 	/** Server only. Called when health reaches zero */
 	void Die();

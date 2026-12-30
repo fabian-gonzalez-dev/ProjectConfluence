@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "MageClasses.h"
+#include "MageItems.h"
 #include "MagePlayerController.generated.h"
 
 class UMageSaveGame;
@@ -23,6 +24,25 @@ public:
 
 	/** Chosen camera distance. Kept here so that it survives a respawn */
 	float GetCameraDistance() const { return CameraDistance; }
+
+	UFUNCTION(Server, Reliable)
+	void ServerEquip(int32 BagIndex);
+
+	UFUNCTION(Server, Reliable)
+	void ServerUnequip(EMageItemSlot Slot);
+
+	UFUNCTION(Server, Reliable)
+	void ServerDestroyItem(int32 BagIndex);
+
+	UFUNCTION(Client, Reliable)
+	void ClientItemFound(const FMageItem& Item);
+
+	UFUNCTION(Client, Unreliable)
+	void ClientBagFull();
+
+	/** Testing aid, only for the host and never in the final game. In the console: GiveItem Staff Legendary 10 */
+	UFUNCTION(Exec)
+	void GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level);
 
 	/** Server only. Chosen class, kept here so that it survives a respawn */
 	EMageClass MageClass = EMageClass::Fire;
@@ -59,7 +79,7 @@ private:
 
 	/** The progress travels with each player, so the server trusts what they bring */
 	UFUNCTION(Server, Reliable)
-	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass);
+	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;

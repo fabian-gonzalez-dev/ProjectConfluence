@@ -14,6 +14,7 @@ AMageBeetle::AMageBeetle()
 	InitialMoveSpeed = 130.0f;
 	AttackDamage = 25.0f;
 	ExperienceReward = 30;
+	LootMultiplier = 2.0f;
 	Color = FLinearColor(0.03f, 0.08f, 0.15f);
 
 	GetCapsuleComponent()->InitCapsuleSize(60.0f, 60.0f);

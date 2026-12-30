@@ -7,6 +7,7 @@
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageHudWidget.h"
+#include "MageLoot.h"
 #include "MagePlayerState.h"
 #include "MageTags.h"
 
@@ -79,6 +80,8 @@ void AMageHUD::DrawHUD()
 		return;
 	}
 
+	DrawLootNames();
+	DrawNotices();
 	DrawLevelUp(Player);
 	DrawAltar(Player);
 }
@@ -88,6 +91,39 @@ void AMageHUD::DrawCentered(const FString& Text, const FLinearColor& Color, floa
 	float Width, Height;
 	GetTextSize(Text, Width, Height, nullptr, Scale);
 	DrawText(Text, Color, (Canvas->ClipX - Width) * 0.5f, Canvas->ClipY * Y, nullptr, Scale);
+}
+
+void AMageHUD::ShowNotice(const FString& Text, const FLinearColor& Color)
+{
+	// Repeating it only keeps it on screen longer
+	Notices.RemoveAll([&Text](const FNotice& Notice) { return Notice.Text == Text; });
+	Notices.Add({ Text, Color, GetWorld()->GetTimeSeconds() });
+}
+
+void AMageHUD::DrawNotices()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	Notices.RemoveAll([Now](const FNotice& Notice) { return Now - Notice.Time > 4.0; });
+	for (int32 Index = 0; Index < Notices.Num(); ++Index)
+	{
+		DrawCentered(Notices[Index].Text, Notices[Index].Color, 0.62f + 0.035f * Index, 1.2f);
+	}
+}
+
+void AMageHUD::DrawLootNames()
+{
+	for (const AMageLoot* Loot : TActorRange<AMageLoot>(GetWorld()))
+	{
+		const FVector Screen = Project(Loot->GetActorLocation());
+		if (Loot->IsForLocalPlayer() && Screen.Z > 0.0f)
+		{
+			const FString Name = MageItems::GetSlotName(Loot->GetItem().Slot);
+			float Width, Height;
+			GetTextSize(Name, Width, Height);
+			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Screen.X - Width * 0.5f - 4.0f, Screen.Y + 10.0f, Width + 8.0f, Height + 2.0f);
+			DrawText(Name, MageItems::GetColor(Loot->GetItem().Rarity), Screen.X - Width * 0.5f, Screen.Y + 11.0f);
+		}
+	}
 }
 
 void AMageHUD::DrawLevelUp(const AMageCharacter* Player)

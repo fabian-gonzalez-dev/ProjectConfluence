@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MageLoot.h"
 #include "MagePlayerState.h"
 #include "MageVisuals.h"
 
@@ -83,6 +84,22 @@ AMageCharacter* AMageEnemy::FindNearestPlayer() const
 	return Nearest;
 }
 
+void AMageEnemy::RollLoot(const AMageCharacter* Player) const
+{
+	APlayerController* Looter = Player->GetController<APlayerController>();
+	FMageItem Item;
+	Item.Rarity = MageItems::RollRarity(FMath::FRand(), LootMultiplier);
+	if (!Looter || Item.Rarity == EMageRarity::Count)
+	{
+		return;
+	}
+
+	// Of the level of the player, but an easy zone does not give the best pieces to an advanced one
+	Item.Slot = static_cast<EMageItemSlot>(FMath::RandHelper(MageItems::SlotCount));
+	Item.Level = FMath::Min(Player->GetMageLevel(), MaxPlayerLevel);
+	AMageLoot::Drop(Looter, Item, GetActorLocation() - FVector(0.0f, 0.0f, GetSimpleCollisionHalfHeight()));
+}
+
 void AMageEnemy::OnDied()
 {
 	for (const AMageCharacter* Player : TActorRange<AMageCharacter>(GetWorld()))
@@ -90,6 +107,7 @@ void AMageEnemy::OnDied()
 		AMagePlayerState* State = Player->GetPlayerState<AMagePlayerState>();
 		if (State && Player->IsAlive() && FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) <= ExperienceRange)
 		{
+			RollLoot(Player);
 			State->AddExperience(ExperienceReward, MaxPlayerLevel);
 		}
 	}

@@ -125,7 +125,7 @@ Interface:
 
 - Bottom left: life and mana, as two spheres that empty.
 - Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana.
-- Bottom right: buttons for inventory, skills and character. The inventory is still empty, waiting for equipment.
+- Bottom right: buttons for inventory, skills and character. In the inventory, a click puts a piece on or takes it off, and Shift + right click destroys it.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
 
@@ -153,7 +153,7 @@ Killing monsters gives experience (XP):
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP and class are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag and equipment are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -165,13 +165,49 @@ _Pending: which resource it is, where it comes from and how much it costs._
 
 **Does equipment change abilities or only stats?**
 
-Equipment raises the power of the player, which is needed to reach the next zones.
+Only stats. There is one piece per slot, and each slot improves a different stat:
 
-_Pending: which pieces there are, how they are obtained and how power is calculated._
+| Group | Piece | Stat | Common, level 1 |
+| --- | --- | --- | --- |
+| Weapons | Staff | Damage | +5 % |
+| Weapons | Grimoire | Cooldown reduction of the strong, area and ultimate | +2 % |
+| Armor | Hat | Critical chance (a critical hit deals 1.5 times the damage) | +2 % |
+| Armor | Robe | Damage reduction | +2 % |
+| Armor | Gloves | Attack speed (basic) | +3 % |
+| Armor | Boots | Movement speed | +2 % |
+| Accessories | Amulet | Mana recovery | +5 % |
+| Accessories | Life ring | Maximum life | +5 |
+| Accessories | Mana ring | Maximum mana | +5 |
+| Food | _Pending_ | _Pending_ | _Pending_ |
+
+- The values are multiplied by the rarity, and grow 10 % per level of the piece.
+- Every class uses the same pieces with the same values. The rule that all classes have the same damage and attack speed refers to the values without equipment.
+- Each piece has a power: 10 for a common one of level 1, multiplied in the same way. The power of the player is the sum of what they wear, and will be needed to reach the next zones.
+- The bag has 20 spaces. Bag and equipment are saved with the rest of the progress.
+
+**How are they obtained?**
+
+Monsters drop them. The rarer, the less likely:
+
+| Rarity | Color | Multiplier | Chance per monster |
+| --- | --- | --- | --- |
+| Common | White | x1 | 8 % |
+| Uncommon | Green | x1.5 | 3 % |
+| Rare | Blue | x2 | 1 % |
+| Epic | Purple | x3 | Only sub-bosses |
+| Legendary | Gold | x4 | Only sub-bosses |
+
+- Beetles drop twice as often, and bats half as often.
+- The piece has the level of the player, up to the highest level of the zone.
+- Each player rolls separately and only sees their own pieces, so nobody competes for them.
+- They are picked up by walking near them, and disappear after one minute. If the bag is full they stay on the ground.
+- Pets will collect them for the player.
+
+_Pending: sub-bosses, pets and food._
 
 **How many rarity levels will items have?**
 
-_Pending_
+Five: common, uncommon, rare, epic and legendary.
 
 ## World
 
@@ -258,4 +294,4 @@ _Pending_
 - Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
 - Zones: the starting city and one hunting zone
 - Enemies: 4 different small monsters
-- Bosses: none yet; the first one comes with equipment and Hunting Zone 2
+- Bosses: none yet; the first one comes with Hunting Zone 2

@@ -3,6 +3,7 @@
 #include "EngineUtils.h"
 #include "MageAttributeSet.h"
 #include "MageCharacterBase.h"
+#include "MageItems.h"
 #include "MageTags.h"
 
 namespace
@@ -115,6 +116,14 @@ UMageCostEffect::UMageCostEffect()
 
 void MageCombat::ApplyDamage(AMageCharacterBase* Source, AMageCharacterBase* Target, float Amount)
 {
+	if (IsValid(Source) && FMath::FRand() < Source->GetItemBonus(EMageItemSlot::Hat))
+	{
+		Amount *= MageItems::CriticalMultiplier;
+	}
+	if (IsValid(Target))
+	{
+		Amount *= 1.0f - FMath::Min(Target->GetItemBonus(EMageItemSlot::Robe), 0.6f);
+	}
 	ApplyEffect(Source, Target, UMageDamageEffect::StaticClass(), MageTags::Data_Damage, Amount);
 }
 

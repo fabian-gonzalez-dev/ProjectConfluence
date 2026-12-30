@@ -12,6 +12,16 @@ class UInputMappingContext;
 class USpringArmComponent;
 struct FInputActionValue;
 
+/** What happens to the current life and mana when their maximum changes */
+enum class EMageRefill : uint8
+{
+	/** Nothing, except that they cannot be above the maximum */
+	None,
+	/** The same amount that the maximum grew is added */
+	Gained,
+	Full
+};
+
 /** The player's mage: WASD to move, mouse to aim, left and right click, Q and E for the abilities, and wheel to zoom.
  *  Keys 1 to 4 change the class, as a testing aid until there is a real way to choose it */
 UCLASS()
@@ -34,8 +44,10 @@ public:
 	/** Server only. Replaces the abilities with those of the class, and remembers it for the next bodies */
 	void ChooseClass(EMageClass NewClass);
 
-	/** Server only. Applies the life and mana of the current level. Without filling, only what was gained is added */
-	void RefreshStats(bool bFill);
+	/** Server only. Applies the current level and equipment */
+	void RefreshStats(EMageRefill Refill);
+
+	virtual float GetItemBonus(EMageItemSlot Slot) const override;
 
 	int32 GetMageLevel() const;
 

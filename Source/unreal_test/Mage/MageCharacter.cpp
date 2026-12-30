@@ -59,7 +59,7 @@ void AMageCharacter::PostInitializeComponents()
 
 	if (GetWorld() && GetWorld()->IsGameWorld())
 	{
-		RefreshStats(true);
+		RefreshStats(EMageRefill::Full);
 	}
 }
 
@@ -69,7 +69,7 @@ void AMageCharacter::PossessedBy(AController* NewController)
 
 	const AMagePlayerController* Player = Cast<AMagePlayerController>(NewController);
 	SetMageClass(Player ? Player->MageClass : MageClass);
-	RefreshStats(true);
+	RefreshStats(EMageRefill::Full);
 }
 
 int32 AMageCharacter::GetMageLevel() const
@@ -78,7 +78,13 @@ int32 AMageCharacter::GetMageLevel() const
 	return State ? State->GetMageLevel() : 1;
 }
 
-void AMageCharacter::RefreshStats(bool bFill)
+float AMageCharacter::GetItemBonus(EMageItemSlot Slot) const
+{
+	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	return State ? State->GetBonus(Slot) : 0.0f;
+}
+
+void AMageCharacter::RefreshStats(EMageRefill Refill)
 {
 	if (!HasAuthority() || !IsAlive())
 	{
@@ -88,13 +94,14 @@ void AMageCharacter::RefreshStats(bool bFill)
 	const int32 LevelsGained = GetMageLevel() - 1;
 	auto Apply = [&](const FGameplayAttribute& Max, const FGameplayAttribute& Current, float NewMax)
 	{
-		const float Gained = NewMax - AbilitySystem->GetNumericAttributeBase(Max);
+		const float Gained = Refill == EMageRefill::Gained ? FMath::Max(NewMax - AbilitySystem->GetNumericAttributeBase(Max), 0.0f) : 0.0f;
 		const float Value = AbilitySystem->GetNumericAttributeBase(Current);
 		AbilitySystem->SetNumericAttributeBase(Max, NewMax);
-		AbilitySystem->SetNumericAttributeBase(Current, bFill ? NewMax : FMath::Min(Value + FMath::Max(Gained, 0.0f), NewMax));
+		AbilitySystem->SetNumericAttributeBase(Current, Refill == EMageRefill::Full ? NewMax : FMath::Min(Value + Gained, NewMax));
 	};
-	Apply(UMageAttributeSet::GetMaxHealthAttribute(), UMageAttributeSet::GetHealthAttribute(), InitialHealth + HealthPerLevel * LevelsGained);
-	Apply(UMageAttributeSet::GetMaxManaAttribute(), UMageAttributeSet::GetManaAttribute(), InitialMana + ManaPerLevel * LevelsGained);
+	Apply(UMageAttributeSet::GetMaxHealthAttribute(), UMageAttributeSet::GetHealthAttribute(), InitialHealth + HealthPerLevel * LevelsGained + GetItemBonus(EMageItemSlot::LifeRing));
+	Apply(UMageAttributeSet::GetMaxManaAttribute(), UMageAttributeSet::GetManaAttribute(), InitialMana + ManaPerLevel * LevelsGained + GetItemBonus(EMageItemSlot::ManaRing));
+	AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetMoveSpeedAttribute(), InitialMoveSpeed * (1.0f + GetItemBonus(EMageItemSlot::Boots)));
 }
 
 void AMageCharacter::RegenerateMana(float DeltaSeconds)
@@ -105,7 +112,7 @@ void AMageCharacter::RegenerateMana(float DeltaSeconds)
 	if (PendingManaTime >= Step)
 	{
 		const float Mana = AbilitySystem->GetNumericAttributeBase(UMageAttributeSet::GetManaAttribute());
-		AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetManaAttribute(), Mana + ManaPerSecond * PendingManaTime);
+		AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetManaAttribute(), Mana + ManaPerSecond * (1.0f + GetItemBonus(EMageItemSlot::Amulet)) * PendingManaTime);
 		PendingManaTime = 0.0f;
 	}
 }

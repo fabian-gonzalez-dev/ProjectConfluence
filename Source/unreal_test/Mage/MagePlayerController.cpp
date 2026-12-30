@@ -93,10 +93,11 @@ void AMagePlayerController::LoadProgress()
 	{
 		Progress = NewObject<UMageSaveGame>(this);
 	}
-	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass);
+	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment);
 }
 
-void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass)
+void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
+	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!State || State->IsRestored())
@@ -104,12 +105,12 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass);
+	State->Restore(Level, Experience, SavedClass, Bag, Equipment);
 	MageClass = State->GetMageClass();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
 		Body->ChooseClass(MageClass);
-		Body->RefreshStats(true);
+		Body->RefreshStats(EMageRefill::Full);
 	}
 }
 
@@ -117,7 +118,8 @@ void AMagePlayerController::SaveProgress()
 {
 	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!Progress || !State || !State->IsRestored()
-		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()))
+		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
+			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment()))
 	{
 		return;
 	}
@@ -125,5 +127,63 @@ void AMagePlayerController::SaveProgress()
 	Progress->Level = State->GetMageLevel();
 	Progress->Experience = State->GetExperience();
 	Progress->MageClass = State->GetMageClass();
+	Progress->Bag = State->GetBag();
+	Progress->Equipment = State->GetEquipment();
 	UGameplayStatics::SaveGameToSlot(Progress, GetSaveSlot(), 0);
+}
+
+void AMagePlayerController::ServerEquip_Implementation(int32 BagIndex)
+{
+	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		State->Equip(BagIndex);
+	}
+}
+
+void AMagePlayerController::ServerUnequip_Implementation(EMageItemSlot Slot)
+{
+	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		State->Unequip(Slot);
+	}
+}
+
+void AMagePlayerController::ServerDestroyItem_Implementation(int32 BagIndex)
+{
+	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		State->DestroyItem(BagIndex);
+	}
+}
+
+void AMagePlayerController::ClientItemFound_Implementation(const FMageItem& Item)
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		HUD->ShowNotice(FString::Printf(TEXT("%s   (level %d)"), *MageItems::GetName(Item), Item.Level), MageItems::GetColor(Item.Rarity));
+	}
+}
+
+void AMagePlayerController::ClientBagFull_Implementation()
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		HUD->ShowNotice(TEXT("The bag is full"), FLinearColor(1.0f, 0.4f, 0.2f));
+	}
+}
+
+void AMagePlayerController::GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level)
+{
+#if !UE_BUILD_SHIPPING
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	FMageItem Item;
+	Item.Slot = Slot;
+	Item.Rarity = Rarity;
+	Item.Level = Level;
+	Item = MageItems::Validate(Item);
+	if (HasAuthority() && State && !Item.IsEmpty())
+	{
+		State->AddItem(Item);
+	}
+#endif
 }

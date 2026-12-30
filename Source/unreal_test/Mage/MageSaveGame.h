@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
 #include "MageClasses.h"
+#include "MageItems.h"
 #include "MageSaveGame.generated.h"
 
 /** Progress of a player, kept on their own computer */
@@ -21,4 +22,10 @@ public:
 
 	UPROPERTY(EditAnywhere, Category="Mage")
 	EMageClass MageClass = EMageClass::Fire;
+
+	UPROPERTY()
+	TArray<FMageItem> Bag;
+
+	UPROPERTY()
+	TArray<FMageItem> Equipment;
 };

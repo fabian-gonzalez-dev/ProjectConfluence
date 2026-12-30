@@ -5,6 +5,7 @@
 #include "MageCharacter.h"
 #include "MageHUD.h"
 #include "MageHuntingZone.h"
+#include "MagePlayerController.h"
 #include "MagePlayerState.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -30,6 +31,13 @@ namespace
 		FSlateFontInfo Info = FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
 		Info.OutlineSettings.OutlineSize = 1;
 		return Info;
+	}
+
+	FText Decimals(float Value)
+	{
+		FNumberFormattingOptions Options;
+		Options.MaximumFractionalDigits = 2;
+		return FText::AsNumber(Value, &Options);
 	}
 
 	/** A shape of which only a fraction is seen, like a container that fills up */
@@ -313,16 +321,124 @@ TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, co
 
 TSharedRef<SWidget> SMageHud::MakeInventory()
 {
-	const TSharedRef<SUniformGridPanel> Grid = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
-	for (int32 Index = 0; Index < 20; ++Index)
+	const TSharedRef<SUniformGridPanel> Worn = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
+	for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
 	{
-		Grid->AddSlot(Index % 5, Index / 5)[ SNew(SBox).WidthOverride(60.0f).HeightOverride(60.0f)[ SNew(SImage).Image(&SlotFrame) ] ];
+		Worn->AddSlot(Index % 5, Index / 5)[ MakeCell(Index, true) ];
+	}
+	// Shown so that it is known to be planned
+	Worn->AddSlot(4, 1)
+	[
+		SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame).ColorAndOpacity(FLinearColor(1.0f, 1.0f, 1.0f, 0.4f)) ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[ SNew(STextBlock).Font(Font(9)).ColorAndOpacity(FLinearColor(0.35f, 0.35f, 0.35f)).Justification(ETextJustify::Center).Text(LOCTEXT("Food", "Food\n(soon)")) ]
+	];
+
+	const TSharedRef<SUniformGridPanel> Bag = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
+	for (int32 Index = 0; Index < MageItems::BagSize; ++Index)
+	{
+		Bag->AddSlot(Index % 5, Index / 5)[ MakeCell(Index, false) ];
 	}
 
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight()[ Grid ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)
+		[
+			SNew(STextBlock).Font(Font(13))
+			.Text_Lambda([this] { return FText::Format(LOCTEXT("Power", "Power: {0}"), GetState() ? GetState()->GetPower() : 0); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()[ Worn ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 6.0f)[ SNew(STextBlock).Font(Font(13)).Text(LOCTEXT("Bag", "Bag")) ]
+		+ SVerticalBox::Slot().AutoHeight()[ Bag ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
-		[ SNew(STextBlock).Font(Font(12, false)).Text(LOCTEXT("NoItems", "Empty. Equipment is coming soon.")) ];
+		[
+			// Always of the same height, so that the window does not move
+			SNew(SBox).HeightOverride(66.0f)
+			[ SNew(STextBlock).Font(Font(12, false)).Text_Lambda([this] { return DescribeHoveredItem(); }) ]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, bool bEquipment)
+{
+	const TSharedRef<SWidget> Cell = SNew(SBox).WidthOverride(62.0f).HeightOverride(62.0f)
+	[
+		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0.0f)
+		.OnMouseButtonDown_Lambda([this, Index, bEquipment](const FGeometry&, const FPointerEvent& Event) { return OnCellClicked(Event, Index, bEquipment); })
+		// Otherwise the second click of a fast pair would reach the game
+		.OnMouseDoubleClick_Lambda([this, Index, bEquipment](const FGeometry&, const FPointerEvent& Event) { return OnCellClicked(Event, Index, bEquipment); })
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+			+ SOverlay::Slot().Padding(3.0f)
+			[
+				SNew(SImage).Image(&SlotFill)
+				.ColorAndOpacity_Lambda([this, Index, bEquipment]
+				{
+					const FMageItem Item = GetItem(Index, bEquipment);
+					return Item.IsEmpty() ? FLinearColor::Transparent : MageItems::GetColor(Item.Rarity) * 0.6f;
+				})
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(9)).Justification(ETextJustify::Center).AutoWrapText(true)
+				.ColorAndOpacity_Lambda([this, Index, bEquipment] { return GetItem(Index, bEquipment).IsEmpty() ? FLinearColor(0.35f, 0.35f, 0.35f) : FLinearColor::White; })
+				.Text_Lambda([this, Index, bEquipment]
+				{
+					const FMageItem Item = GetItem(Index, bEquipment);
+					return !Item.IsEmpty() ? FText::FromString(FString::Printf(TEXT("%s\nLv %d"), *MageItems::GetSlotName(Item.Slot), Item.Level))
+						: bEquipment ? FText::FromString(MageItems::GetSlotName(static_cast<EMageItemSlot>(Index))) : FText::GetEmpty();
+				})
+			]
+		]
+	];
+	Cells.Add({ Cell, Index, bEquipment });
+	return Cell;
+}
+
+FMageItem SMageHud::GetItem(int32 Index, bool bEquipment) const
+{
+	const AMagePlayerState* State = GetState();
+	return State ? (bEquipment ? State->GetEquipment() : State->GetBag())[Index] : FMageItem();
+}
+
+FReply SMageHud::OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment)
+{
+	AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+	if (Player && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+	{
+		if (bEquipment)
+		{
+			Player->ServerUnequip(static_cast<EMageItemSlot>(Index));
+		}
+		else
+		{
+			Player->ServerEquip(Index);
+		}
+	}
+	else if (Player && !bEquipment && Event.GetEffectingButton() == EKeys::RightMouseButton && Event.IsShiftDown())
+	{
+		Player->ServerDestroyItem(Index);
+	}
+	return FReply::Handled();
+}
+
+FText SMageHud::DescribeHoveredItem() const
+{
+	for (const FCell& Cell : Cells)
+	{
+		const FMageItem Item = GetItem(Cell.Index, Cell.bEquipment);
+		if (Item.IsEmpty() || !Cell.Widget->IsHovered())
+		{
+			continue;
+		}
+
+		const FString Text = FString::Printf(TEXT("%s, level %d   (power %d)\n%s\n"),
+			*MageItems::GetName(Item), Item.Level, MageItems::GetPower(Item), *MageItems::DescribeValue(Item));
+		const FMageItem Worn = GetItem(static_cast<int32>(Item.Slot), true);
+		return FText::FromString(Text + (Cell.bEquipment ? TEXT("Click to take it off")
+			: Worn.IsEmpty() ? TEXT("Nothing worn there") : TEXT("Now: ") + MageItems::DescribeValue(Worn)));
+	}
+	return LOCTEXT("BagHelp", "Click: put on or take off\nShift + right click: destroy");
 }
 
 TSharedRef<SWidget> SMageHud::MakeSkills()
@@ -346,7 +462,7 @@ TSharedRef<SWidget> SMageHud::MakeSkills()
 				{
 					const UMageAbility* Ability = GetClass().Slots[Index].Ability.GetDefaultObject();
 					return FText::Format(LOCTEXT("SkillValues", "Damage {0}     Mana {1}     Cooldown {2} s"),
-						Ability->GetDamage(), Ability->GetManaCost(), Ability->GetCooldownDuration());
+						FMath::RoundToInt(Ability->GetDamageFor(GetPlayer())), Ability->GetManaCost(), Decimals(Ability->GetCooldownFor(GetPlayer())));
 				})
 			]
 		];
@@ -360,10 +476,18 @@ TSharedRef<SWidget> SMageHud::MakeCharacter()
 	.Text_Lambda([this]
 	{
 		const AMagePlayerState* State = GetState();
-		return FText::Format(LOCTEXT("CharacterValues", "Class:  {0}\nLevel:  {1}\nLife:  {2} / {3}\nMana:  {4} / {5}"),
+		FString Bonuses;
+		for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
+		{
+			if (const FMageItem Item = GetItem(Index, true); !Item.IsEmpty())
+			{
+				Bonuses += TEXT("\n") + MageItems::DescribeValue(Item);
+			}
+		}
+		return FText::Format(LOCTEXT("CharacterValues", "Class:  {0}\nLevel:  {1}\nLife:  {2} / {3}\nMana:  {4} / {5}\nPower:  {6}{7}"),
 			FText::FromString(GetClass().Name), State ? State->GetMageLevel() : 1,
-			FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetHealthAttribute())), GetAttribute(UMageAttributeSet::GetMaxHealthAttribute()),
-			FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetManaAttribute())), GetAttribute(UMageAttributeSet::GetMaxManaAttribute()));
+			FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetHealthAttribute())), FMath::RoundToInt(GetAttribute(UMageAttributeSet::GetMaxHealthAttribute())),
+			FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetManaAttribute())), FMath::RoundToInt(GetAttribute(UMageAttributeSet::GetMaxManaAttribute())), State ? State->GetPower() : 0, FText::FromString(Bonuses));
 	});
 }
 

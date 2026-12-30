@@ -29,6 +29,8 @@
 #include "MageGoblin.h"
 #include "MageHuntingZone.h"
 #include "MageIceAbilities.h"
+#include "MageItems.h"
+#include "MageLoot.h"
 #include "MagePlayerController.h"
 #include "MagePlayerState.h"
 #include "MagePortal.h"
@@ -857,6 +859,169 @@ bool FMageStatsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Class corrected"), Saved->GetMageClass() == EMageClass::Fire);
 	Saved->Restore(50, 0, EMageClass::Ice);
 	TestEqual(TEXT("Only once"), Saved->GetMageLevel(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageLootTest, "Mage.Loot", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageLootTest::RunTest(const FString& Parameters)
+{
+	// Rarer means less likely, and common monsters never drop the two best
+	int32 Found[static_cast<int32>(EMageRarity::Count) + 1] = {};
+	for (int32 Step = 0; Step < 10000; ++Step)
+	{
+		++Found[static_cast<int32>(MageItems::RollRarity((Step + 0.5f) / 10000.0f, 1.0f))];
+	}
+	TestTrue(TEXT("Common 8 %"), FMath::Abs(Found[0] - 800) <= 1);
+	TestTrue(TEXT("Uncommon 3 %"), FMath::Abs(Found[1] - 300) <= 1);
+	TestTrue(TEXT("Rare 1 %"), FMath::Abs(Found[2] - 100) <= 1);
+	TestEqual(TEXT("No epic"), Found[3], 0);
+	TestEqual(TEXT("No legendary"), Found[4], 0);
+
+	FTestWorld Test;
+	AMageCharacter* Mages[2];
+	AMagePlayerState* States[2];
+	AMagePlayerController* Players[2];
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		Mages[Index] = Test.Spawn<AMageCharacter>(FVector(Index * 300.0f, 0.0f, 0.0f));
+		States[Index] = Test.World->SpawnActor<AMagePlayerState>();
+		Players[Index] = Test.World->SpawnActor<AMagePlayerController>();
+		Players[Index]->SetAsLocalPlayerController();
+		Players[Index]->PlayerState = States[Index];
+		Players[Index]->Possess(Mages[Index]);
+	}
+
+	FMageItem Item;
+	Item.Slot = EMageItemSlot::Boots;
+	Item.Rarity = EMageRarity::Rare;
+	Item.Level = 3;
+	AMageLoot::Drop(Players[0], Item, FVector(300.0f, 0.0f, 0.0f));
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Nobody takes what belongs to another"), Test.Count<AMageLoot>(), 1);
+	Mages[0]->SetActorLocation(FVector(300.0f, 100.0f, 0.0f));
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Picked up by walking near"), Test.Count<AMageLoot>(), 0);
+	TestTrue(TEXT("In the bag of its owner"), States[0]->GetBag()[0] == Item);
+	TestTrue(TEXT("And not in the other one"), States[1]->GetBag()[0].IsEmpty());
+
+	while (States[0]->AddItem(Item)) {}
+	AMageLoot::Drop(Players[0], Item, FVector(300.0f, 0.0f, 0.0f));
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Stays on the ground if the bag is full"), Test.Count<AMageLoot>(), 1);
+	States[0]->DestroyItem(7);
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Until there is room"), Test.Count<AMageLoot>(), 0);
+
+	// Monsters: each player rolls separately
+	for (int32 Index = 0; Index < 400; ++Index)
+	{
+		AMageSlime* Slime = Test.Spawn<AMageSlime>(FVector(0.0f, 1000.0f, 0.0f));
+		Slime->MaxPlayerLevel = 1;
+		MageCombat::ApplyDamage(nullptr, Slime, 1000.0f);
+	}
+	int32 Drops[2] = {};
+	for (const AMageLoot* Loot : TActorRange<AMageLoot>(Test.World))
+	{
+		++Drops[Loot->GetOwner() == Players[1]];
+		TestTrue(TEXT("At most rare"), Loot->GetItem().Rarity <= EMageRarity::Rare);
+		TestEqual(TEXT("Not above the level of the zone"), Loot->GetItem().Level, 1);
+	}
+	// 48 expected for each. The margin makes a failure by chance practically impossible
+	for (const int32 Each : Drops)
+	{
+		TestTrue(FString::Printf(TEXT("About 12 %% of the monsters drop something (%d of 400)"), Each), Each > 12 && Each < 95);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageEquipmentTest, "Mage.Equipment", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageEquipmentTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+	const UMageAttributeSet* Attributes = Mage->GetAttributes();
+
+	// Legendary of level 1: four times the base value
+	const auto Wear = [&](EMageItemSlot Slot, EMageRarity Rarity = EMageRarity::Legendary, int32 Level = 1)
+	{
+		FMageItem Item;
+		Item.Slot = Slot;
+		Item.Rarity = Rarity;
+		Item.Level = Level;
+		State->AddItem(Item);
+		State->Equip(State->GetBag().IndexOfByKey(Item));
+	};
+	const UMageAbility* Basic = MageClasses::GetInfo(EMageClass::Fire).Slots[0].Ability.GetDefaultObject();
+	const UMageAbility* Area = MageClasses::GetInfo(EMageClass::Fire).Slots[2].Ability.GetDefaultObject();
+
+	TestEqual(TEXT("No power without equipment"), State->GetPower(), 0);
+	Wear(EMageItemSlot::Staff);
+	TestEqual(TEXT("Staff: damage"), Basic->GetDamageFor(Mage), 24.0f);
+	Wear(EMageItemSlot::Gloves);
+	TestEqual(TEXT("Gloves: attack speed"), Basic->GetCooldownFor(Mage), 0.4f / 1.12f);
+	TestEqual(TEXT("Gloves: only for the basic"), Area->GetCooldownFor(Mage), 8.0f);
+	Wear(EMageItemSlot::Grimoire);
+	TestEqual(TEXT("Grimoire: cooldown"), Area->GetCooldownFor(Mage), 8.0f * 0.92f);
+	Wear(EMageItemSlot::Boots);
+	TestEqual(TEXT("Boots: speed"), Mage->GetCharacterMovement()->MaxWalkSpeed, 540.0f);
+	Wear(EMageItemSlot::ManaRing);
+	TestEqual(TEXT("Mana ring"), Attributes->GetMaxMana(), 120.0f);
+	Wear(EMageItemSlot::LifeRing);
+	TestEqual(TEXT("Life ring"), Attributes->GetMaxHealth(), 120.0f);
+	TestEqual(TEXT("Putting it on does not heal"), Attributes->GetHealth(), 100.0f);
+	TestEqual(TEXT("Power is the sum"), State->GetPower(), 240);
+
+	Wear(EMageItemSlot::Robe);
+	MageCombat::ApplyDamage(nullptr, Mage, 50.0f);
+	TestEqual(TEXT("Robe: takes less"), Attributes->GetHealth(), 54.0f);
+
+	Mage->GetAbilitySystemComponent()->SetNumericAttributeBase(UMageAttributeSet::GetManaAttribute(), 0.0f);
+	Wear(EMageItemSlot::Amulet);
+	Test.Advance(5.0f);
+	TestTrue(FString::Printf(TEXT("Amulet: recovers 9.6 per second (%.1f)"), Attributes->GetMana()), FMath::IsNearlyEqual(Attributes->GetMana(), 48.0f, 3.0f));
+
+	// Critical hits: 8 % of them deal half as much again
+	Wear(EMageItemSlot::Hat);
+	int32 Criticals = 0;
+	for (int32 Index = 0; Index < 1000; ++Index)
+	{
+		AMageSlime* Slime = Test.Spawn<AMageSlime>(FVector(5000.0f, 0.0f, 0.0f));
+		MageCombat::ApplyDamage(Mage, Slime, 20.0f);
+		Criticals += FMath::IsNearlyEqual(Slime->GetAttributes()->GetHealth(), 30.0f);
+		Slime->Destroy();
+	}
+	TestTrue(FString::Printf(TEXT("Hat: critical hits (%d of 1000)"), Criticals), Criticals > 35 && Criticals < 140);
+
+	// Changing one for another, and taking it off
+	Wear(EMageItemSlot::LifeRing, EMageRarity::Common, 11);
+	TestEqual(TEXT("The new one counts"), Attributes->GetMaxHealth(), 110.0f);
+	TestTrue(TEXT("The old one is back in the bag"), State->GetBag()[0].Rarity == EMageRarity::Legendary && State->GetBag()[0].Slot == EMageItemSlot::LifeRing);
+	State->Unequip(EMageItemSlot::LifeRing);
+	TestEqual(TEXT("Without it"), Attributes->GetMaxHealth(), 100.0f);
+	TestTrue(TEXT("Its space is empty"), State->GetEquipment()[static_cast<int32>(EMageItemSlot::LifeRing)].IsEmpty());
+
+	// Indices sent by a client may be anything
+	State->Equip(-1);
+	State->Equip(999);
+	State->Unequip(static_cast<EMageItemSlot>(200));
+	State->DestroyItem(999);
+
+	// From the file of the player
+	AMagePlayerState* Saved = Test.World->SpawnActor<AMagePlayerState>();
+	TArray<FMageItem> Broken = State->GetEquipment();
+	Broken[0].Level = 5000;
+	Broken[1].Slot = EMageItemSlot::Staff;
+	Broken[2].Rarity = static_cast<EMageRarity>(77);
+	Broken.SetNum(50);
+	Saved->Restore(1, 0, EMageClass::Fire, State->GetBag(), Broken);
+	TestTrue(TEXT("Impossible pieces are ignored"), Saved->GetEquipment()[0].IsEmpty() && Saved->GetEquipment()[1].IsEmpty() && Saved->GetEquipment()[2].IsEmpty());
+	TestTrue(TEXT("The good ones are kept"), Saved->GetEquipment()[3] == State->GetEquipment()[3] && Saved->GetBag() == State->GetBag());
+	TestEqual(TEXT("And no extra space"), Saved->GetEquipment().Num(), MageItems::SlotCount);
 	return true;
 }
 

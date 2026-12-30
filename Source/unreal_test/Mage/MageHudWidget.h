@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "MageClasses.h"
+#include "MageItems.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/SCompoundWidget.h"
 
@@ -33,6 +34,12 @@ private:
 	TSharedRef<SWidget> MakeButton(const FText& Label, const FText& Key, EMagePanel Panel);
 	TSharedRef<SWidget> MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content);
 	TSharedRef<SWidget> MakeInventory();
+	/** Space of the bag, or of the equipment if Slot is valid */
+	TSharedRef<SWidget> MakeCell(int32 Index, bool bEquipment);
+	FMageItem GetItem(int32 Index, bool bEquipment) const;
+	FReply OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment);
+	/** About the piece under the cursor */
+	FText DescribeHoveredItem() const;
 	TSharedRef<SWidget> MakeSkills();
 	TSharedRef<SWidget> MakeCharacter();
 
@@ -47,6 +54,14 @@ private:
 	bool IsZoneCompleted() const;
 
 	TWeakObjectPtr<AMageHUD> HUD;
+
+	struct FCell
+	{
+		TSharedPtr<SWidget> Widget;
+		int32 Index;
+		bool bEquipment;
+	};
+	TArray<FCell> Cells;
 
 	FSlateRoundedBoxBrush Circle = FSlateRoundedBoxBrush(FLinearColor::White, 60.0f);
 	FSlateRoundedBoxBrush Ring = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 64.0f, FLinearColor(0.35f, 0.3f, 0.2f), 3.0f);

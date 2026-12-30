@@ -3,15 +3,18 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
 #include "MageClasses.h"
+#include "MageItems.h"
 #include "MagePlayerState.generated.h"
 
-/** Level and experience. Kept here because it survives a respawn and every player can see it */
+/** Level, experience and equipment. Kept here because it survives a respawn and every player can see it */
 UCLASS()
 class AMagePlayerState : public APlayerState
 {
 	GENERATED_BODY()
 
 public:
+
+	AMagePlayerState();
 
 	int32 GetMageLevel() const { return MageLevel; }
 
@@ -24,7 +27,8 @@ public:
 	void AddExperience(int32 Amount, int32 MaxLevel);
 
 	/** Server only. Puts back what the player had saved on their computer */
-	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass);
+	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
+		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {});
 
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
@@ -33,9 +37,38 @@ public:
 	EMageClass GetMageClass() const { return MageClass; }
 	void SetMageClass(EMageClass NewClass) { MageClass = NewClass; }
 
+	/** Always of the same size: the spaces without a piece are empty items */
+	const TArray<FMageItem>& GetBag() const { return Bag; }
+
+	/** Indexed by EMageItemSlot */
+	const TArray<FMageItem>& GetEquipment() const { return Equipment; }
+
+	/** Improvement given by the piece worn in a slot, or zero */
+	float GetBonus(EMageItemSlot Slot) const { return MageItems::GetValue(Equipment[static_cast<int32>(Slot)]); }
+
+	/** Sum of all the pieces worn. The way into the next zones will depend on it */
+	int32 GetPower() const;
+
+	// Server only
+	/** False if the bag is full */
+	bool AddItem(const FMageItem& Item);
+	/** What was worn takes its place in the bag */
+	void Equip(int32 BagIndex);
+	void Unequip(EMageItemSlot Slot);
+	void DestroyItem(int32 BagIndex);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 private:
+
+	void OnEquipmentChanged();
+
+	// Only sent to their owner
+	UPROPERTY(Replicated)
+	TArray<FMageItem> Bag;
+
+	UPROPERTY(Replicated)
+	TArray<FMageItem> Equipment;
 
 	UPROPERTY(Replicated, VisibleAnywhere, Category="Mage")
 	int32 MageLevel = 1;

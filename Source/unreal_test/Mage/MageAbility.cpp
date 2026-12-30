@@ -4,6 +4,7 @@
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MageItems.h"
 #include "MageProjectile.h"
 #include "MageTags.h"
 
@@ -15,6 +16,7 @@ UMageAbility::UMageAbility()
 
 UMageBasicAbility::UMageBasicAbility()
 {
+	bIsBasicAttack = true;
 	Cooldown = 0.4f;
 	Damage = 20.0f;
 	ManaCost = 2.0f;
@@ -157,6 +159,21 @@ void UMageAbility::ExecuteAndEnd(const FVector& AimPoint)
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
+float UMageAbility::GetDamageFor(const AMageCharacterBase* Caster) const
+{
+	return Caster ? Damage * (1.0f + Caster->GetItemBonus(EMageItemSlot::Staff)) : Damage;
+}
+
+float UMageAbility::GetCooldownFor(const AMageCharacterBase* Caster) const
+{
+	if (!Caster)
+	{
+		return Cooldown;
+	}
+	return bIsBasicAttack ? Cooldown / (1.0f + Caster->GetItemBonus(EMageItemSlot::Gloves))
+		: Cooldown * (1.0f - FMath::Min(Caster->GetItemBonus(EMageItemSlot::Grimoire), 0.6f));
+}
+
 bool UMageAbility::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	FGameplayTagContainer* OptionalRelevantTags) const
 {
@@ -185,7 +202,7 @@ void UMageAbility::ApplyCooldown(const FGameplayAbilitySpecHandle Handle, const 
 	const FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(Handle, ActorInfo, ActivationInfo, UMageCooldownEffect::StaticClass());
 	if (Spec.IsValid())
 	{
-		Spec.Data->SetSetByCallerMagnitude(MageTags::Data_Duration, Cooldown);
+		Spec.Data->SetSetByCallerMagnitude(MageTags::Data_Duration, GetCooldownFor(Cast<AMageCharacterBase>(ActorInfo->AvatarActor.Get())));
 		Spec.Data->DynamicGrantedTags.AppendTags(CooldownTags);
 		ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
 	}

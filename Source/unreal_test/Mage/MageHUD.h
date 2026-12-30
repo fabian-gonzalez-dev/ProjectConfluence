@@ -29,6 +29,9 @@ public:
 
 	EMagePanel GetPanel() const { return Panel; }
 
+	/** Line that appears for a few seconds, e.g. when finding something */
+	void ShowNotice(const FString& Text, const FLinearColor& Color);
+
 	/** Opens it, or closes it if it was already open. Also a console command */
 	UFUNCTION(Exec)
 	void TogglePanel(EMagePanel NewPanel);
@@ -44,6 +47,16 @@ private:
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale);
 	void DrawLevelUp(const AMageCharacter* Player);
 	void DrawAltar(const AMageCharacter* Player);
+	void DrawLootNames();
+	void DrawNotices();
+
+	struct FNotice
+	{
+		FString Text;
+		FLinearColor Color;
+		double Time;
+	};
+	TArray<FNotice> Notices;
 
 	TSharedPtr<SMageHud> Widget;
 

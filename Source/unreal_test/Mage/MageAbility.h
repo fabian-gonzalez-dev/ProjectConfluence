@@ -40,8 +40,9 @@ public:
 
 	virtual const FGameplayTagContainer* GetCooldownTags() const override { return &CooldownTags; }
 
-	float GetDamage() const { return Damage; }
-	float GetCooldownDuration() const { return Cooldown; }
+	/** Of a certain caster, with their equipment */
+	float GetDamageFor(const AMageCharacterBase* Caster) const;
+	float GetCooldownFor(const AMageCharacterBase* Caster) const;
 	float GetManaCost() const { return ManaCost; }
 
 protected:
@@ -71,7 +72,7 @@ protected:
 	void SpawnEffect(AMageCharacterBase* Caster, const FTransform& Transform, TSubclassOf<T> Class = T::StaticClass())
 	{
 		T* Effect = GetWorld()->SpawnActorDeferred<T>(Class, Transform, Caster, Caster, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		Effect->Damage = Damage;
+		Effect->Damage = GetDamageFor(Caster);
 		Effect->FinishSpawning(Transform);
 	}
 
@@ -93,6 +94,9 @@ protected:
 	/** Must be set in the constructor */
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	FGameplayTagContainer CooldownTags;
+
+	/** The gloves speed up the basic ability, and the grimoire all the others */
+	bool bIsBasicAttack = false;
 
 private:
 

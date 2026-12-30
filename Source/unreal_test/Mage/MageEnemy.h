@@ -53,6 +53,11 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	int32 ExperienceReward = 10;
 
+	/** Multiplies the chance of dropping equipment, which each player rolls separately */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float LootMultiplier = 1.0f;
+
+	/** For the experience and the loot */
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float ExperienceRange = 3000.0f;
 
@@ -65,6 +70,7 @@ protected:
 private:
 
 	AMageCharacter* FindNearestPlayer() const;
+	void RollLoot(const AMageCharacter* Player) const;
 
 	bool bHasTarget = false;
 };
