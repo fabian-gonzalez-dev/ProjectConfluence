@@ -46,9 +46,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerPickUp(AMageLoot* Loot);
 
-	/** Main is what the player sees there, so that a late click never spends other pieces. Needs a crafting station nearby */
+	/** Materials are spaces of the bag. Main and Spent are what the player sees in each place, so that a late click never spends
+	 *  other pieces. Needs a crafting station nearby */
 	UFUNCTION(Server, Reliable)
-	void ServerFuse(int32 MainIndex, bool bMainWorn, const FMageItem& Main);
+	void ServerFuse(int32 MainIndex, bool bMainWorn, const FMageItem& Main, const TArray<int32>& Materials, const TArray<FMageItem>& Spent);
 
 	UFUNCTION(Client, Reliable)
 	void ClientFused(bool bWorked, const FMageItem& Main);

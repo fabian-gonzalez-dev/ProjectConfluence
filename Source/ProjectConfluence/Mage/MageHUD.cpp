@@ -24,6 +24,11 @@ namespace
 	}
 }
 
+AMageHUD::AMageHUD()
+{
+	ClearMaterials();
+}
+
 void AMageHUD::BeginPlay()
 {
 	Super::BeginPlay();
@@ -51,12 +56,148 @@ void AMageHUD::TogglePanel(EMagePanel NewPanel)
 {
 	Panel = Panel == NewPanel ? EMagePanel::None : NewPanel;
 	MainIndex = INDEX_NONE;
+	ClearMaterials();
+}
+
+const AMagePlayerState* AMageHUD::GetState() const
+{
+	const APlayerController* Player = GetOwningPlayerController();
+	return Player ? Player->GetPlayerState<AMagePlayerState>() : nullptr;
 }
 
 void AMageHUD::ChoosePiece(int32 Index, bool bWorn)
 {
 	MainIndex = Index;
 	bMainWorn = bWorn;
+	const AMagePlayerState* State = GetState();
+	for (int32& Material : Materials)
+	{
+		if (!State || !State->IsFusionMaterial(MainIndex, bMainWorn, Material))
+		{
+			Material = INDEX_NONE;
+		}
+	}
+}
+
+void AMageHUD::PlacePiece(int32 Index, bool bWorn)
+{
+	const AMagePlayerState* State = GetState();
+	const TArray<FMageItem>* From = !State ? nullptr : bWorn ? &State->GetEquipment() : &State->GetBag();
+	if (!From || !From->IsValidIndex(Index) || (*From)[Index].IsEmpty())
+	{
+		return;
+	}
+
+	if (Index == MainIndex && bWorn == bMainWorn)
+	{
+		ChoosePiece(INDEX_NONE, false);
+		return;
+	}
+	const int32 Placed = bWorn ? INDEX_NONE : Materials.Find(Index);
+	if (Placed != INDEX_NONE)
+	{
+		Materials[Placed] = INDEX_NONE;
+		return;
+	}
+
+	const TArray<FMageItem>& MainStorage = bMainWorn ? State->GetEquipment() : State->GetBag();
+	if (!MainStorage.IsValidIndex(MainIndex) || !MageItems::CanBeFused(MainStorage[MainIndex]))
+	{
+		ChoosePiece(Index, bWorn);
+	}
+	else if (bWorn || !State->IsFusionMaterial(MainIndex, bMainWorn, Index))
+	{
+		ShowNotice(TEXT("It takes pieces of the same kind and rarity, from the bag"), FLinearColor(1.0f, 0.4f, 0.2f));
+	}
+	else
+	{
+		// If all are taken there is nowhere to place it
+		SetMaterial(Materials.IndexOfByPredicate([this, State](int32 Material) { return !State->IsFusionMaterial(MainIndex, bMainWorn, Material); }), Index);
+	}
+}
+
+void AMageHUD::SetMaterial(int32 Place, int32 BagIndex)
+{
+	const AMagePlayerState* State = GetState();
+	if (!Materials.IsValidIndex(Place) || (BagIndex != INDEX_NONE && (!State || !State->IsFusionMaterial(MainIndex, bMainWorn, BagIndex))))
+	{
+		return;
+	}
+
+	// It may come from another place of the station
+	const int32 Before = BagIndex == INDEX_NONE ? INDEX_NONE : Materials.Find(BagIndex);
+	if (Before != INDEX_NONE)
+	{
+		Materials[Before] = INDEX_NONE;
+	}
+	Materials[Place] = BagIndex;
+}
+
+void AMageHUD::ClearMaterials()
+{
+	Materials.Init(INDEX_NONE, MageItems::FusionMaterials);
+}
+
+void AMageHUD::FollowMove(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex)
+{
+	const auto Follow = [&](EMageStorage& Storage, int32& Index)
+	{
+		if (Storage == From && Index == FromIndex)
+		{
+			Storage = To;
+			Index = ToIndex;
+		}
+		else if (Storage == To && Index == ToIndex)
+		{
+			Storage = From;
+			Index = FromIndex;
+		}
+	};
+
+	if (MainIndex != INDEX_NONE)
+	{
+		EMageStorage Storage = bMainWorn ? EMageStorage::Equipment : EMageStorage::Bag;
+		Follow(Storage, MainIndex);
+		bMainWorn = Storage == EMageStorage::Equipment;
+	}
+	for (int32& Material : Materials)
+	{
+		EMageStorage Storage = EMageStorage::Bag;
+		Follow(Storage, Material);
+		// What is worn is never spent
+		Material = Storage == EMageStorage::Bag ? Material : INDEX_NONE;
+	}
+}
+
+void AMageHUD::FollowSort()
+{
+	const AMagePlayerState* State = GetState();
+	if (!State)
+	{
+		return;
+	}
+
+	const TArray<FMageItem>& Bag = State->GetBag();
+	TArray<FMageItem> Sorted = Bag;
+	MageItems::Sort(Sorted);
+	const auto Follow = [&Bag, &Sorted](int32& Index)
+	{
+		const int32 NewIndex = Bag.IsValidIndex(Index) && !Bag[Index].IsEmpty() ? Sorted.IndexOfByKey(Bag[Index]) : INDEX_NONE;
+		if (NewIndex != INDEX_NONE)
+		{
+			// Identical pieces cannot all end up in the same space
+			Sorted[NewIndex] = FMageItem();
+		}
+		Index = NewIndex;
+	};
+	if (!bMainWorn)
+	{
+		Follow(MainIndex);
+	}
+	for (int32& Material : Materials)
+	{
+		Follow(Material);
+	}
 }
 
 void AMageHUD::DrawHUD()

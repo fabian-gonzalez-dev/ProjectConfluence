@@ -271,7 +271,8 @@ void AMagePlayerController::ServerPickUp_Implementation(AMageLoot* Loot)
 	}
 }
 
-void AMagePlayerController::ServerFuse_Implementation(int32 MainIndex, bool bMainWorn, const FMageItem& Main)
+void AMagePlayerController::ServerFuse_Implementation(int32 MainIndex, bool bMainWorn, const FMageItem& Main, const TArray<int32>& Materials,
+	const TArray<FMageItem>& Spent)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	const AMageCharacter* Body = GetPawn<AMageCharacter>();
@@ -281,11 +282,18 @@ void AMagePlayerController::ServerFuse_Implementation(int32 MainIndex, bool bMai
 	}
 
 	const TArray<FMageItem>& From = bMainWorn ? State->GetEquipment() : State->GetBag();
-	if (!From.IsValidIndex(MainIndex) || !(From[MainIndex] == Main))
+	if (!From.IsValidIndex(MainIndex) || !(From[MainIndex] == Main) || Materials.Num() != Spent.Num())
 	{
 		return;
 	}
-	if (const TOptional<bool> Worked = State->Fuse(MainIndex, bMainWorn, FMath::FRand()))
+	for (int32 Index = 0; Index < Materials.Num(); ++Index)
+	{
+		if (!State->GetBag().IsValidIndex(Materials[Index]) || !(State->GetBag()[Materials[Index]] == Spent[Index]))
+		{
+			return;
+		}
+	}
+	if (const TOptional<bool> Worked = State->Fuse(MainIndex, bMainWorn, Materials, FMath::FRand()))
 	{
 		ClientFused(*Worked, *Worked ? MageItems::GetFused(Main) : Main);
 	}

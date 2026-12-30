@@ -28,6 +28,7 @@
 #include "MageFireZone.h"
 #include "MageGeyser.h"
 #include "MageGoblin.h"
+#include "MageHUD.h"
 #include "MageHuntingZone.h"
 #include "MageIceAbilities.h"
 #include "MageItems.h"
@@ -1203,23 +1204,67 @@ bool FMageFusionTest::RunTest(const FString& Parameters)
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
 	State->AddItem(Make(EMageItemSlot::ManaRing, EMageRarity::Uncommon, 1));
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Common, 1));
-	TestFalse(TEXT("Other pieces and rarities do not count"), State->Fuse(0, false, 0.0f).IsSet());
+	TestFalse(TEXT("Other pieces and rarities do not count"), State->Fuse(0, false, { 1, 2, 3 }, 0.0f).IsSet() || State->Fuse(0, false, { 1, 2, 4 }, 0.0f).IsSet());
 	TestEqual(TEXT("And nothing is spent"), CountPieces(), 5);
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 2));
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 3));
 
-	// The server checks the station and that the piece is the one the player saw
-	Player->ServerFuse_Implementation(0, false, Main);
+	TestFalse(TEXT("Not the main one"), State->CanFuse(0, false, { 0, 1, 2 }));
+	TestFalse(TEXT("Not twice the same"), State->CanFuse(0, false, { 1, 2, 2 }));
+	TestFalse(TEXT("Not fewer"), State->CanFuse(0, false, { 1, 2 }));
+	TestFalse(TEXT("Not more"), State->CanFuse(0, false, { 1, 2, 5, 6 }));
+	TestFalse(TEXT("Not out of the bag"), State->CanFuse(0, false, { 1, 2, 999 }) || State->CanFuse(0, false, { 1, 2, INDEX_NONE }));
+	TestTrue(TEXT("Three of the same kind and rarity"), State->CanFuse(0, false, { 2, 5, 6 }));
+
+	// Placing them at the station: first the main one
+	FActorSpawnParameters Owned;
+	Owned.Owner = Player;
+	AMageHUD* HUD = Test.World->SpawnActor<AMageHUD>(Owned);
+	const TArray<int32> Nothing = { INDEX_NONE, INDEX_NONE, INDEX_NONE };
+	HUD->PlacePiece(0, false);
+	TestTrue(TEXT("The first one is the main one"), HUD->GetMainIndex() == 0 && HUD->GetMaterials() == Nothing);
+	HUD->PlacePiece(3, false);
+	TestTrue(TEXT("Another kind is not a material"), HUD->GetMaterials() == Nothing);
+	HUD->PlacePiece(2, false);
+	HUD->PlacePiece(5, false);
+	HUD->PlacePiece(6, false);
+	HUD->PlacePiece(1, false);
+	TestTrue(TEXT("The next three are materials"), HUD->GetMaterials() == TArray<int32>({ 2, 5, 6 }));
+	HUD->PlacePiece(5, false);
+	TestTrue(TEXT("Again takes it out"), HUD->GetMaterials() == TArray<int32>({ 2, INDEX_NONE, 6 }));
+	HUD->SetMaterial(1, 6);
+	TestTrue(TEXT("From one place to another"), HUD->GetMaterials() == TArray<int32>({ 2, 6, INDEX_NONE }));
+	HUD->FollowMove(EMageStorage::Bag, 0, EMageStorage::Bag, 2);
+	TestTrue(TEXT("They follow the pieces"), HUD->GetMainIndex() == 2 && HUD->GetMaterials() == TArray<int32>({ 0, 6, INDEX_NONE }));
+	HUD->FollowMove(EMageStorage::Bag, 6, EMageStorage::Equipment, static_cast<int32>(EMageItemSlot::LifeRing));
+	TestTrue(TEXT("What is worn is not a material"), HUD->GetMaterials() == TArray<int32>({ 0, INDEX_NONE, INDEX_NONE }));
+	HUD->ChoosePiece(0, false);
+	HUD->SetMaterial(0, 2);
+	HUD->SetMaterial(1, 5);
+	HUD->FollowSort();
+	TArray<FMageItem> Sorted = State->GetBag();
+	MageItems::Sort(Sorted);
+	TestTrue(TEXT("Also when sorting"), Sorted[HUD->GetMainIndex()] == Main && Sorted[HUD->GetMaterials()[0]] == State->GetBag()[2] && Sorted[HUD->GetMaterials()[1]] == State->GetBag()[5]);
+	HUD->ChoosePiece(INDEX_NONE, false);
+	TestTrue(TEXT("Without a main one there are no materials"), HUD->GetMaterials() == Nothing);
+
+	// The server checks the station and that the pieces are the ones the player saw
+	const TArray<int32> Materials = { 2, 5, 6 };
+	const TArray<FMageItem> Spent = { State->GetBag()[2], State->GetBag()[5], State->GetBag()[6] };
+	Player->ServerFuse_Implementation(0, false, Main, Materials, Spent);
 	TestEqual(TEXT("Only next to a station"), CountPieces(), 7);
 	Test.World->SpawnActor<AMageCraftingStation>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
-	Player->ServerFuse_Implementation(1, false, Main);
+	Player->ServerFuse_Implementation(1, false, Main, Materials, Spent);
 	TestEqual(TEXT("Only the piece that was seen"), CountPieces(), 7);
+	Player->ServerFuse_Implementation(0, false, Main, { 1, 5, 6 }, Spent);
+	Player->ServerFuse_Implementation(0, false, Main, Materials, {});
+	TestEqual(TEXT("And only the materials that were seen"), CountPieces(), 7);
 
-	TOptional<bool> Worked = State->Fuse(0, false, 0.71f);
+	TOptional<bool> Worked = State->Fuse(0, false, Materials, 0.71f);
 	TestTrue(TEXT("Fails above 70 %"), Worked.IsSet() && !*Worked);
 	TestTrue(TEXT("The main piece is kept"), State->GetBag()[0] == Main);
 	TestEqual(TEXT("The three materials are lost"), CountPieces(), 4);
-	TestEqual(TEXT("The highest level is spent last"), State->GetBag()[1].Level, 9);
+	TestEqual(TEXT("What was not chosen is kept"), State->GetBag()[1].Level, 9);
 	TestEqual(TEXT("Failing also teaches"), State->GetTrade(EMageTrade::Crafting).Experience, 20);
 
 	// A worn one improves in place, and its effect is noticed
@@ -1227,19 +1272,29 @@ bool FMageFusionTest::RunTest(const FString& Parameters)
 	const float LifeBefore = Mage->GetAttributes()->GetMaxHealth();
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
 	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
-	Worked = State->Fuse(static_cast<int32>(EMageItemSlot::LifeRing), true, 0.69f);
+	TArray<int32> Rings;
+	for (int32 Index = 0; Index < State->GetBag().Num(); ++Index)
+	{
+		if (State->IsFusionMaterial(static_cast<int32>(EMageItemSlot::LifeRing), true, Index))
+		{
+			Rings.Add(Index);
+		}
+	}
+	Worked = State->Fuse(static_cast<int32>(EMageItemSlot::LifeRing), true, Rings, 0.69f);
 	TestTrue(TEXT("Works below 70 %"), Worked.IsSet() && *Worked);
 	const FMageItem& Ring = State->GetEquipment()[static_cast<int32>(EMageItemSlot::LifeRing)];
 	TestTrue(TEXT("One rarity better, same level"), Ring == Make(EMageItemSlot::LifeRing, EMageRarity::Rare, 5));
 	TestTrue(TEXT("More life"), Mage->GetAttributes()->GetMaxHealth() > LifeBefore);
 	TestEqual(TEXT("Only what is not a material is left"), CountPieces(), 2);
 
+	TArray<int32> Hats;
 	for (int32 Index = 0; Index < 4; ++Index)
 	{
+		Hats.Add(State->GetBag().IndexOfByPredicate([](const FMageItem& Item) { return Item.IsEmpty(); }));
 		State->AddItem(Make(EMageItemSlot::Hat, EMageRarity::Legendary, 1));
 	}
-	TestFalse(TEXT("Nothing above legendary"), State->Fuse(0, false, 0.0f).IsSet() && State->GetBag()[0].Rarity == EMageRarity::Legendary);
-	TestFalse(TEXT("Index out of range"), State->Fuse(99, true, 0.0f).IsSet());
+	TestFalse(TEXT("Nothing above legendary"), State->Fuse(Hats[0], false, { Hats[1], Hats[2], Hats[3] }, 0.0f).IsSet());
+	TestFalse(TEXT("Index out of range"), State->Fuse(99, true, { Hats[1], Hats[2], Hats[3] }, 0.0f).IsSet());
 
 	FMageTradeProgress Progress;
 	Progress.Add(50 + 100 + 30);

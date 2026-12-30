@@ -235,7 +235,9 @@ Monsters only drop common and uncommon pieces. The better ones are crafted by fu
 
 At the crafting station in the city, next to the path to the portal.
 
-- You choose a main piece, from the bag or worn, by dragging it to the station or with Ctrl + click. It takes 3 more of the same kind and rarity from the bag, the lowest levels first. Worn pieces are never used as materials.
+- The first piece you place at the station, from the bag or worn, is the main one. Then you place 3 more of the same kind and rarity from the bag, which are the materials. Worn pieces are never used as materials.
+- Pieces are placed by dragging them or with Ctrl + click, and taken out by clicking on them at the station or with Ctrl + click again.
+- The button below shows the chance of success, and only works with the 4 pieces in place.
 - If it works, the main piece goes up one rarity and keeps its level.
 - If it fails, the 3 materials are lost and the main piece is kept.
 - Each crafting level above the first adds 1 point to every chance.

@@ -267,32 +267,36 @@ void AMagePlayerState::DestroyItem(int32 BagIndex)
 	}
 }
 
-TArray<int32> AMagePlayerState::FindFusionMaterials(int32 MainIndex, bool bMainWorn) const
+bool AMagePlayerState::IsFusionMaterial(int32 MainIndex, bool bMainWorn, int32 BagIndex) const
 {
-	TArray<int32> Found;
 	const TArray<FMageItem>& From = bMainWorn ? Equipment : Bag;
-	if (!From.IsValidIndex(MainIndex) || !MageItems::CanBeFused(From[MainIndex]))
+	if (!From.IsValidIndex(MainIndex) || !MageItems::CanBeFused(From[MainIndex]) || !Bag.IsValidIndex(BagIndex) || (!bMainWorn && BagIndex == MainIndex))
 	{
-		return Found;
+		return false;
 	}
-
-	const FMageItem& Main = From[MainIndex];
-	for (int32 Index = 0; Index < Bag.Num(); ++Index)
-	{
-		const bool bIsMain = !bMainWorn && Index == MainIndex;
-		if (!bIsMain && !Bag[Index].IsEmpty() && Bag[Index].Slot == Main.Slot && Bag[Index].Rarity == Main.Rarity)
-		{
-			Found.Add(Index);
-		}
-	}
-	Found.StableSort([this](int32 A, int32 B) { return Bag[A].Level < Bag[B].Level; });
-	return Found;
+	const FMageItem& Material = Bag[BagIndex];
+	return !Material.IsEmpty() && Material.Slot == From[MainIndex].Slot && Material.Rarity == From[MainIndex].Rarity;
 }
 
-TOptional<bool> AMagePlayerState::Fuse(int32 MainIndex, bool bMainWorn, float Roll)
+bool AMagePlayerState::CanFuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials) const
 {
-	const TArray<int32> Materials = FindFusionMaterials(MainIndex, bMainWorn);
-	if (!HasAuthority() || Materials.Num() < MageItems::FusionMaterials)
+	if (Materials.Num() != MageItems::FusionMaterials)
+	{
+		return false;
+	}
+	for (int32 Index = 0; Index < Materials.Num(); ++Index)
+	{
+		if (Materials.Find(Materials[Index]) != Index || !IsFusionMaterial(MainIndex, bMainWorn, Materials[Index]))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+TOptional<bool> AMagePlayerState::Fuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials, float Roll)
+{
+	if (!HasAuthority() || !CanFuse(MainIndex, bMainWorn, Materials))
 	{
 		return {};
 	}
@@ -301,9 +305,9 @@ TOptional<bool> AMagePlayerState::Fuse(int32 MainIndex, bool bMainWorn, float Ro
 	FMageTradeProgress& Crafting = Trades[static_cast<int32>(EMageTrade::Crafting)];
 	const bool bWorked = Roll < MageItems::GetFusionChance(Main.Rarity, Crafting.Level);
 	Crafting.Add(MageItems::GetFusionExperience(Main.Rarity));
-	for (int32 Index = 0; Index < MageItems::FusionMaterials; ++Index)
+	for (const int32 Material : Materials)
 	{
-		Bag[Materials[Index]] = FMageItem();
+		Bag[Material] = FMageItem();
 	}
 	if (bWorked)
 	{

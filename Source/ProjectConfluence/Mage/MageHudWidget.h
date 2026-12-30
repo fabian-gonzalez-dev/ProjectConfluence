@@ -56,8 +56,8 @@ private:
 	TSharedRef<SWidget> MakeCosmetics();
 	TSharedRef<SWidget> MakePetSkin(EMagePetKind Kind);
 	TSharedRef<SWidget> MakeFusion();
-	/** Where the piece to be improved is dropped */
-	TSharedRef<SWidget> MakeFusionSlot();
+	/** Where the piece to be improved is dropped, or with a Place from 0, one of its materials */
+	TSharedRef<SWidget> MakeFusionSlot(int32 Place = INDEX_NONE);
 	TSharedRef<SWidget> MakeCooking();
 	TSharedRef<SWidget> MakeStash();
 	/** All the spaces of the bag or the stash, with how many are used and the button that sorts them */
@@ -76,6 +76,11 @@ private:
 	void DropItem(const FMageItemDrag& Dragged, EMageStorage Storage, int32 Index);
 	/** The piece to be improved, or an empty one */
 	FMageItem GetMainItem() const;
+	/** The one placed there, or an empty one */
+	FMageItem GetMaterial(int32 Place) const;
+	/** Of the piece to be improved, from 0 to 1 */
+	float GetFusionChance() const;
+	void Fuse();
 	bool IsFusing() const;
 	bool IsStashOpen() const;
 	bool CanFuse() const;
@@ -154,6 +159,7 @@ private:
 	static constexpr float PanelWidth = 380.0f;
 	/** Ten spaces, like the bag */
 	static constexpr float StashWidth = 636.0f;
+	static constexpr float FusionWidth = 480.0f;
 	/** Between the window and the panel of a station */
 	static constexpr float PanelGap = 16.0f;
 	static constexpr float DetailsWidth = 330.0f;
@@ -166,6 +172,7 @@ private:
 	FSlateRoundedBoxBrush Ring = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 64.0f, FLinearColor(0.35f, 0.3f, 0.2f), 3.0f);
 	FSlateRoundedBoxBrush SlotFrame = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 10.0f, FLinearColor(0.35f, 0.3f, 0.2f), 2.0f);
 	FSlateRoundedBoxBrush MainFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 10.0f, FLinearColor(1.0f, 0.8f, 0.1f), 4.0f);
+	FSlateRoundedBoxBrush MaterialFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 10.0f, FLinearColor(0.75f, 0.45f, 0.12f), 3.0f);
 	FSlateRoundedBoxBrush SlotFill = FSlateRoundedBoxBrush(FLinearColor::White, 8.0f);
 	FSlateRoundedBoxBrush BarFill = FSlateRoundedBoxBrush(FLinearColor::White, 4.0f);
 	FSlateRoundedBoxBrush PanelFrame = FSlateRoundedBoxBrush(FLinearColor(0.015f, 0.015f, 0.025f, 0.94f), 12.0f, FLinearColor(0.35f, 0.3f, 0.2f), 2.0f);

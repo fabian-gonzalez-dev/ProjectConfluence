@@ -71,8 +71,11 @@ public:
 	const TArray<FMageTradeProgress>& GetTrades() const { return Trades; }
 	const FMageTradeProgress& GetTrade(EMageTrade Trade) const { return Trades[static_cast<int32>(Trade)]; }
 
-	/** Pieces of the bag that can be spent to improve another: same kind and rarity, the lowest levels first */
-	TArray<int32> FindFusionMaterials(int32 MainIndex, bool bMainWorn) const;
+	/** Whether that piece of the bag can be spent to improve the main one: another one of the same kind and rarity */
+	bool IsFusionMaterial(int32 MainIndex, bool bMainWorn, int32 BagIndex) const;
+
+	/** Whether these are exactly the pieces that a fusion takes, without repeating any */
+	bool CanFuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials) const;
 
 	/** Amounts, indexed by EMageFood */
 	const TArray<int32>& GetFood() const { return Food; }
@@ -104,8 +107,9 @@ public:
 	/** Only among those they have */
 	void ChoosePet(EMagePetKind Kind);
 
-	/** Roll goes from 0 to 1. Returns whether it worked, or nothing if it could not be tried. The main piece is never lost */
-	TOptional<bool> Fuse(int32 MainIndex, bool bMainWorn, float Roll);
+	/** Materials are spaces of the bag. Roll goes from 0 to 1. Returns whether it worked, or nothing if it could not be tried.
+	 *  The main piece is never lost */
+	TOptional<bool> Fuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials, float Roll);
 
 	/** False if the bag is full */
 	bool AddItem(const FMageItem& Item);

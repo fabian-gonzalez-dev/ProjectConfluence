@@ -6,6 +6,8 @@
 
 class AMageCharacter;
 class AMageLoot;
+class AMagePlayerState;
+enum class EMageStorage : uint8;
 class SMageHud;
 
 /** Windows on the right. Only one at a time */
@@ -34,6 +36,8 @@ class AMageHUD : public AHUD
 
 public:
 
+	AMageHUD();
+
 	virtual void DrawHUD() override;
 
 	EMagePanel GetPanel() const { return Panel; }
@@ -51,9 +55,25 @@ public:
 	UFUNCTION(Exec)
 	void TogglePanel(EMagePanel NewPanel);
 
-	/** Chooses the piece to be improved at the crafting station, from the bag or from what is worn. Also a console command */
-	UFUNCTION(Exec)
+	/** Chooses the piece to be improved at the crafting station, from the bag or from what is worn. The materials that no longer fit are taken out */
 	void ChoosePiece(int32 Index, bool bWorn);
+
+	/** Places a piece at the crafting station: the first one is the one to be improved, and the next ones its materials.
+	 *  If it was already placed, it is taken out. Also a console command */
+	UFUNCTION(Exec)
+	void PlacePiece(int32 Index, bool bWorn);
+
+	/** Does nothing if it is not a material of the main piece. INDEX_NONE leaves the place empty */
+	void SetMaterial(int32 Place, int32 BagIndex);
+	void ClearMaterials();
+
+	/** The pieces placed at the station are still the same ones, wherever they are moved. Both spaces exchange what they have */
+	void FollowMove(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex);
+	/** Call it before the bag is sorted */
+	void FollowSort();
+
+	/** Spaces of the bag, one for each place of the station. INDEX_NONE in the empty ones */
+	const TArray<int32>& GetMaterials() const { return Materials; }
 
 	/** INDEX_NONE if none was chosen */
 	int32 GetMainIndex() const { return MainIndex; }
@@ -97,12 +117,15 @@ private:
 	};
 	TArray<FNotice> Notices;
 
+	const AMagePlayerState* GetState() const;
+
 	TSharedPtr<SMageHud> Widget;
 
 	EMagePanel Panel = EMagePanel::None;
 
 	int32 MainIndex = INDEX_NONE;
 	bool bMainWorn = false;
+	TArray<int32> Materials;
 
 	/** Zero until the level is known, to notice when it goes up */
 	int32 LastLevel = 0;
