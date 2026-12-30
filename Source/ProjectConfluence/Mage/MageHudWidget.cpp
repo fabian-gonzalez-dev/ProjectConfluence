@@ -1,0 +1,1200 @@
+#include "MageHudWidget.h"
+#include "AbilitySystemComponent.h"
+#include "EngineUtils.h"
+#include "MageAttributeSet.h"
+#include "MageCharacter.h"
+#include "MageHUD.h"
+#include "MageHuntingZone.h"
+#include "MagePlayerController.h"
+#include "MagePlayerState.h"
+#include "Misc/Paths.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SUniformGridPanel.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
+
+#define LOCTEXT_NAMESPACE "MageHud"
+
+namespace
+{
+	const FLinearColor PaleGold(0.85f, 0.75f, 0.5f);
+	const FLinearColor ManaBlue(0.03f, 0.15f, 0.8f);
+
+	FSlateFontInfo Font(int32 Size, bool bBold = true)
+	{
+		FSlateFontInfo Info = FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
+		Info.OutlineSettings.OutlineSize = 1;
+		return Info;
+	}
+
+	FText Decimals(float Value)
+	{
+		FNumberFormattingOptions Options;
+		Options.MaximumFractionalDigits = 2;
+		return FText::AsNumber(Value, &Options);
+	}
+
+	/** A shape of which only a fraction is seen, like a container that fills up */
+	class SMageFill : public SLeafWidget
+	{
+	public:
+
+		SLATE_BEGIN_ARGS(SMageFill) : _Brush(nullptr), _Fraction(1.0f), _Color(FLinearColor::White), _bHorizontal(false) {}
+			SLATE_ARGUMENT(const FSlateBrush*, Brush)
+			SLATE_ATTRIBUTE(float, Fraction)
+			SLATE_ATTRIBUTE(FLinearColor, Color)
+			/** From left to right instead of from the bottom up */
+			SLATE_ARGUMENT(bool, bHorizontal)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			Brush = Args._Brush;
+			Fraction = Args._Fraction;
+			Color = Args._Color;
+			bHorizontal = Args._bHorizontal;
+		}
+
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
+		{
+			const float Shown = FMath::Clamp(Fraction.Get(), 0.0f, 1.0f);
+			if (Shown <= 0.0f)
+			{
+				return Layer;
+			}
+
+			const FVector2f Size = Geometry.GetLocalSize();
+			const FVector2f Visible = bHorizontal ? FVector2f(Size.X * Shown, Size.Y) : FVector2f(Size.X, Size.Y * Shown);
+			const FVector2f Offset = bHorizontal ? FVector2f::ZeroVector : FVector2f(0.0f, Size.Y - Visible.Y);
+			Elements.PushClip(FSlateClippingZone(Geometry.MakeChild(Visible, FSlateLayoutTransform(Offset))));
+			FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(), Brush, ESlateDrawEffect::None,
+				Color.Get() * Style.GetColorAndOpacityTint());
+			Elements.PopClip();
+			return Layer;
+		}
+
+	private:
+
+		const FSlateBrush* Brush = nullptr;
+		TAttribute<float> Fraction;
+		TAttribute<FLinearColor> Color;
+		bool bHorizontal = false;
+	};
+
+	/** An image as big as it fits, without stretching it */
+	class SMageIcon : public SLeafWidget
+	{
+	public:
+
+		SLATE_BEGIN_ARGS(SMageIcon) : _Image(nullptr), _Color(FLinearColor::White) {}
+			SLATE_ATTRIBUTE(const FSlateBrush*, Image)
+			SLATE_ATTRIBUTE(FLinearColor, Color)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			Image = Args._Image;
+			Color = Args._Color;
+		}
+
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
+		{
+			if (const FSlateBrush* Brush = Image.Get())
+			{
+				const FVector2f Available = Geometry.GetLocalSize();
+				const FVector2f Original = Brush->GetImageSize();
+				const FVector2f Size = Original * FMath::Min(Available.X / Original.X, Available.Y / Original.Y);
+				FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(Size, FSlateLayoutTransform((Available - Size) * 0.5f)), Brush,
+					bEnabled ? ESlateDrawEffect::None : ESlateDrawEffect::DisabledEffect, Color.Get() * Style.GetColorAndOpacityTint());
+			}
+			return Layer;
+		}
+
+	private:
+
+		TAttribute<const FSlateBrush*> Image;
+		TAttribute<FLinearColor> Color;
+	};
+}
+
+void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
+{
+	HUD = InHUD;
+
+	const FLinearColor Edge(0.35f, 0.3f, 0.2f);
+	ButtonStyle
+		.SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.02f, 0.02f, 0.035f, 0.9f), 8.0f, Edge, 2.0f))
+		.SetHovered(FSlateRoundedBoxBrush(FLinearColor(0.08f, 0.08f, 0.14f, 0.95f), 8.0f, PaleGold, 2.0f))
+		.SetPressed(FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.95f), 8.0f, PaleGold, 2.0f))
+		.SetNormalPadding(FMargin(0.0f))
+		.SetPressedPadding(FMargin(0.0f));
+
+	RarityFrames.Reserve(static_cast<int32>(EMageRarity::Count));
+	for (int32 Index = 0; Index < static_cast<int32>(EMageRarity::Count); ++Index)
+	{
+		const FLinearColor Color = MageItems::GetColor(static_cast<EMageRarity>(Index));
+		RarityFrames.Emplace(FLinearColor(Color.R * 0.22f, Color.G * 0.22f, Color.B * 0.22f, 0.95f), 10.0f, Color, 3.0f);
+	}
+
+	const auto LoadIcon = [this](const FString& Name, const FVector2f& Size = FVector2f(128.0f, 128.0f))
+	{
+		Icons.Add(Name, MakeShared<FSlateVectorImageBrush>(FPaths::ProjectContentDir() / TEXT("Mage/Icons") / Name + TEXT(".svg"), Size));
+	};
+	for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
+	{
+		const EMageItemSlot Slot = static_cast<EMageItemSlot>(Index);
+		LoadIcon(GetItemIcon(Slot), Slot == EMageItemSlot::Staff ? FVector2f(110.0f, 200.0f) : FVector2f(128.0f, 128.0f));
+	}
+	for (int32 Index = 0; Index < MageFood::KindCount; ++Index)
+	{
+		LoadIcon(GetFoodIcon(static_cast<EMageFood>(Index)));
+	}
+	for (int32 Index = 0; Index < MagePets::KindCount; ++Index)
+	{
+		LoadIcon(GetPetIcon(static_cast<EMagePetKind>(Index)));
+	}
+	LoadIcon(TEXT("Backdrop"), FVector2f(596.0f, 472.0f));
+
+	// Only the buttons and the panels react to the mouse: through the rest you can still aim and shoot
+	SetVisibility(EVisibility::SelfHitTestInvisible);
+
+	ChildSlot
+	[
+		SNew(SOverlay)
+		.Visibility(EVisibility::SelfHitTestInvisible)
+
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(28.0f, 0.0f, 0.0f, 24.0f)
+		[
+			SNew(SHorizontalBox)
+			.Visibility(EVisibility::HitTestInvisible)
+			+ SHorizontalBox::Slot().AutoWidth()
+			[ MakeOrb(LOCTEXT("Life", "LIFE"), FLinearColor(0.65f, 0.01f, 0.01f), UMageAttributeSet::GetHealthAttribute(), UMageAttributeSet::GetMaxHealthAttribute()) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(14.0f, 0.0f, 0.0f, 0.0f)
+			[ MakeOrb(LOCTEXT("Mana", "MANA"), ManaBlue, UMageAttributeSet::GetManaAttribute(), UMageAttributeSet::GetMaxManaAttribute()) ]
+		]
+
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom)
+		.Padding(TAttribute<FMargin>::CreateLambda([this] { return FMargin(0.0f, 0.0f, GetWindowOverlap() * 2.0f, 20.0f); }))
+		[
+			SNew(SVerticalBox)
+			.Visibility(EVisibility::HitTestInvisible)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeSlot(EMageAbilitySlot::Basic) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeSlot(EMageAbilitySlot::Strong) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeSlot(EMageAbilitySlot::Area) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeSlot(EMageAbilitySlot::Ultimate) ]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(18.0f, 0.0f, 0.0f, 0.0f)[ MakeMealSlot() ]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+			[ MakeExperience() ]
+		]
+
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 28.0f, 24.0f)
+		[
+			SNew(SVerticalBox)
+			// The inventory takes their place
+			.Visibility_Lambda([this] { return IsWindowOpen() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 0.0f, 0.0f, 14.0f)
+			[
+				SNew(SOverlay)
+				.Visibility(EVisibility::SelfHitTestInvisible)
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Skills", "Skills"), EMagePanel::Skills, MakeSkills()) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Character", "Character"), EMagePanel::Character, MakeCharacter()) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Fusion", "Fusion"), EMagePanel::Fusion, MakeFusion()) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Cooking", "Cooking"), EMagePanel::Cooking, MakeCooking()) ]
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[
+				SNew(SHorizontalBox)
+				.Visibility(EVisibility::SelfHitTestInvisible)
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeButton(LOCTEXT("InventoryButton", "Inventory"), LOCTEXT("InventoryKey", "I"), EMagePanel::Inventory) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeButton(LOCTEXT("SkillsButton", "Skills"), LOCTEXT("SkillsKey", "K"), EMagePanel::Skills) ]
+				+ SHorizontalBox::Slot().AutoWidth()[ MakeButton(LOCTEXT("CharacterButton", "Character"), LOCTEXT("CharacterKey", "C"), EMagePanel::Character) ]
+			]
+		]
+
+		+ SOverlay::Slot().HAlign(HAlign_Right)[ MakeWindow() ]
+
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+		.Padding(TAttribute<FMargin>::CreateLambda([this] { return FMargin(Details.Position.X, Details.Position.Y, 0.0f, 0.0f); }))
+		[ MakeDetails() ]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeOrb(const FText& Label, const FLinearColor& Color, const FGameplayAttribute& Current, const FGameplayAttribute& Max)
+{
+	return SNew(SBox).WidthOverride(128.0f).HeightOverride(128.0f)
+	[
+		SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SImage).Image(&Ring) ]
+		+ SOverlay::Slot().Padding(5.0f)
+		[
+			SNew(SMageFill).Brush(&Circle).Color(Color)
+			.Fraction_Lambda([this, Current, Max] { const float Most = GetAttribute(Max); return Most > 0.0f ? GetAttribute(Current) / Most : 0.0f; })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[ SNew(STextBlock).Font(Font(12)).ColorAndOpacity(FLinearColor(0.85f, 0.85f, 0.85f)).Text(Label) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(16))
+				.Text_Lambda([this, Current, Max]
+				{
+					return FText::Format(INVTEXT("{0} / {1}"), FMath::CeilToInt(GetAttribute(Current)), FMath::RoundToInt(GetAttribute(Max)));
+				})
+			]
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeSlot(EMageAbilitySlot Slot)
+{
+	const int32 Index = static_cast<int32>(Slot);
+	const FText Keys[] = { INVTEXT("LMB"), INVTEXT("RMB"), INVTEXT("Q"), INVTEXT("E") };
+
+	return SNew(SBox).WidthOverride(116.0f)
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(SBox).WidthOverride(76.0f).HeightOverride(76.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+				+ SOverlay::Slot().Padding(4.0f)
+				[
+					SNew(SMageFill).Brush(&SlotFill)
+					.Fraction_Lambda([this, Slot] { float Remaining; return GetReadiness(Slot, Remaining); })
+					.Color_Lambda([this, Slot]
+					{
+						float Remaining;
+						const FLinearColor Color = GetClass().Color;
+						// Dark while it recharges, gray without enough mana
+						return GetReadiness(Slot, Remaining) < 1.0f ? FLinearColor(Color.R * 0.25f, Color.G * 0.25f, Color.B * 0.25f)
+							: CanPay(Slot) ? Color : FLinearColor(0.06f, 0.06f, 0.08f);
+					})
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(22))
+					.Text_Lambda([this, Slot]
+					{
+						float Remaining;
+						GetReadiness(Slot, Remaining);
+						// The basic one recharges too fast for a number to be read
+						return Remaining > 0.0f && Slot != EMageAbilitySlot::Basic ? FText::AsNumber(FMath::CeilToInt(Remaining)) : FText::GetEmpty();
+					})
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(8.0f, 5.0f)
+				[ SNew(STextBlock).Font(Font(11)).Text(Keys[Index]) ]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(8.0f, 5.0f)
+				[
+					SNew(STextBlock).Font(Font(11))
+					.ColorAndOpacity_Lambda([this, Slot] { return CanPay(Slot) ? FLinearColor(0.35f, 0.65f, 1.0f) : FLinearColor(1.0f, 0.15f, 0.1f); })
+					.Text_Lambda([this, Index] { return FText::AsNumber(FMath::RoundToInt(GetClass().Slots[Index].Ability.GetDefaultObject()->GetManaCost())); })
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 3.0f, 0.0f, 0.0f)
+		[
+			SNew(STextBlock).Font(Font(12))
+			.Text_Lambda([this, Index] { return FText::FromString(GetClass().Slots[Index].Name); })
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeMealSlot()
+{
+	const auto Readiness = [this] { return GetPlayer() ? 1.0f - GetPlayer()->GetMealCooldown() / MageFood::MealCooldown : 1.0f; };
+	return SNew(SBox).WidthOverride(116.0f)
+	[
+		SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(SBox).WidthOverride(76.0f).HeightOverride(76.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+				+ SOverlay::Slot().Padding(4.0f)
+				[
+					SNew(SMageFill).Brush(&SlotFill).Fraction_Lambda(Readiness)
+					.Color_Lambda([this, Readiness]
+					{
+						return GetNextDish() == EMageFood::Count ? FLinearColor(0.06f, 0.06f, 0.08f) : MageFood::GetColor() * (Readiness() < 1.0f ? 0.2f : 0.7f);
+					})
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(22))
+					.Text_Lambda([this]
+					{
+						const float Remaining = GetPlayer() ? GetPlayer()->GetMealCooldown() : 0.0f;
+						return Remaining > 0.0f ? FText::AsNumber(FMath::CeilToInt(Remaining)) : FText::GetEmpty();
+					})
+				]
+				+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(8.0f, 5.0f)
+				[ SNew(STextBlock).Font(Font(11)).Text(INVTEXT("R")) ]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(8.0f, 5.0f)
+				[
+					SNew(STextBlock).Font(Font(11))
+					.Text_Lambda([this] { return FText::Format(INVTEXT("x{0}"), GetFood(EMageFood::RoastChicken) + GetFood(EMageFood::GrilledMeat)); })
+				]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 3.0f, 0.0f, 0.0f)
+		[
+			SNew(STextBlock).Font(Font(12))
+			.Text_Lambda([this] { return GetNextDish() == EMageFood::Count ? LOCTEXT("NoFood", "Food") : FText::FromString(MageFood::GetName(GetNextDish())); })
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeExperience()
+{
+	return SNew(SBox).HeightOverride(22.0f)
+	[
+		SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SImage).Image(&BarFill).ColorAndOpacity(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f)) ]
+		+ SOverlay::Slot().Padding(2.0f)
+		[
+			SNew(SMageFill).Brush(&BarFill).bHorizontal(true).Color(FLinearColor(0.3f, 0.08f, 0.65f))
+			.Fraction_Lambda([this]
+			{
+				const AMagePlayerState* State = GetState();
+				return !State ? 0.0f : IsZoneCompleted() ? 1.0f
+					: static_cast<float>(State->GetExperience()) / AMagePlayerState::GetExperienceToNextLevel(State->GetMageLevel());
+			})
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Font(Font(12))
+			.Text_Lambda([this]
+			{
+				const AMagePlayerState* State = GetState();
+				if (!State)
+				{
+					return FText::GetEmpty();
+				}
+
+				const int32 Level = State->GetMageLevel();
+				return IsZoneCompleted() ? FText::Format(LOCTEXT("ZoneDone", "Level {0}  -  highest in this zone"), Level)
+					: FText::Format(LOCTEXT("Experience", "Level {0}  -  {1} / {2} XP"), Level, State->GetExperience(), AMagePlayerState::GetExperienceToNextLevel(Level));
+			})
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeButton(const FText& Label, const FText& Key, EMagePanel Panel)
+{
+	return SNew(SBox).WidthOverride(92.0f).HeightOverride(64.0f).Padding(FMargin(8.0f, 0.0f, 0.0f, 0.0f))
+	[
+		// Not focusable, so that the keys keep moving the mage after a click
+		SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		.OnClicked_Lambda([this, Panel]
+		{
+			if (HUD.IsValid())
+			{
+				HUD->TogglePanel(Panel);
+			}
+			return FReply::Handled();
+		})
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(16)).ColorAndOpacity(PaleGold).Text(Key) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(11)).Text(Label) ]
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content)
+{
+	return SNew(SBox).WidthOverride(380.0f)
+	.Visibility_Lambda([this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel ? EVisibility::Visible : EVisibility::Collapsed; })
+	[
+		SNew(SBorder).BorderImage(&PanelFrame).Padding(20.0f)
+		// Otherwise clicking on the panel would also cast
+		.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
+			[ SNew(STextBlock).Font(Font(18)).ColorAndOpacity(PaleGold).Text(Title) ]
+			+ SVerticalBox::Slot().AutoHeight()[ Content ]
+		]
+	];
+}
+
+bool SMageHud::IsWindowOpen() const
+{
+	return HUD.IsValid() && (HUD->GetPanel() == EMagePanel::Inventory || HUD->GetPanel() == EMagePanel::Cosmetics);
+}
+
+float SMageHud::GetWindowOverlap() const
+{
+	// Half of the row of abilities, and a small margin
+	constexpr float HalfRow = 306.0f;
+	const float Width = GetTickSpaceGeometry().GetLocalSize().X;
+	return IsWindowOpen() ? FMath::Max(HalfRow + WindowWidth - Width * 0.5f, 0.0f) : 0.0f;
+}
+
+TSharedRef<SWidget> SMageHud::MakeWindow()
+{
+	const auto Shown = [this](EMagePanel Panel)
+	{
+		return TAttribute<EVisibility>::CreateLambda([this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; });
+	};
+
+	return SNew(SBox).WidthOverride(WindowWidth)
+	.Visibility_Lambda([this] { return IsWindowOpen() ? EVisibility::Visible : EVisibility::Collapsed; })
+	[
+		SNew(SBorder).BorderImage(&WindowFrame).Padding(22.0f, 14.0f)
+		// Otherwise clicking on the window would also cast
+		.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+		.OnMouseDoubleClick_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
+			[
+				SNew(SBox).HeightOverride(54.0f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeTab(LOCTEXT("Inventory", "Inventory"), EMagePanel::Inventory) ]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(8.0f, 0.0f)[ MakeTab(LOCTEXT("Cosmetics", "Cosmetics"), EMagePanel::Cosmetics) ]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SBox).WidthOverride(54.0f)
+						[
+							SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							.OnClicked_Lambda([this]
+							{
+								if (IsWindowOpen())
+								{
+									HUD->TogglePanel(HUD->GetPanel());
+								}
+								return FReply::Handled();
+							})
+							[ SNew(STextBlock).Font(Font(16)).ColorAndOpacity(PaleGold).Text(INVTEXT("X")) ]
+						]
+					]
+				]
+			]
+			+ SVerticalBox::Slot().FillHeight(1.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(EMagePanel::Inventory))[ MakeInventory() ] ]
+				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(EMagePanel::Cosmetics))[ MakeCosmetics() ] ]
+			]
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeTab(const FText& Label, EMagePanel Panel)
+{
+	const auto IsActive = [this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel; };
+	return SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+			.OnClicked_Lambda([this, IsActive, Panel]
+			{
+				// The active one would close the window
+				if (HUD.IsValid() && !IsActive())
+				{
+					HUD->TogglePanel(Panel);
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Font(Font(18)).Text(Label)
+				.ColorAndOpacity_Lambda([IsActive] { return IsActive() ? PaleGold : FLinearColor(0.4f, 0.4f, 0.42f); })
+			]
+		]
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(&ActiveFrame)
+			.Visibility_Lambda([IsActive] { return IsActive() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeInventory()
+{
+	const TSharedRef<SUniformGridPanel> Bag = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
+	for (int32 Index = 0; Index < MageItems::BagSize; ++Index)
+	{
+		Bag->AddSlot(Index % 5, Index / 5)[ SNew(SBox).WidthOverride(100.0f).HeightOverride(100.0f)[ MakeCell(Index, false) ] ];
+	}
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[ MakeEquipment() ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 14.0f, 0.0f, 6.0f)
+		[
+			SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold)
+			.Text_Lambda([this]
+			{
+				int32 Used = 0;
+				for (int32 Index = 0; Index < MageItems::BagSize; ++Index)
+				{
+					Used += GetItem(Index, false).IsEmpty() ? 0 : 1;
+				}
+				return FText::Format(LOCTEXT("BagSpace", "Bag   {0} / {1}"), Used, MageItems::BagSize);
+			})
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Bag ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeEquipment()
+{
+	const TSharedRef<SOverlay> Area = SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SMageIcon).Image(GetIcon(TEXT("Backdrop"))) ]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)[ SNew(STextBlock).Font(Font(12)).ColorAndOpacity(PaleGold).Text(LOCTEXT("PowerLabel", "POWER")) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[ SNew(STextBlock).Font(Font(26)).Text_Lambda([this] { return FText::AsNumber(GetState() ? GetState()->GetPower() : 0); }) ]
+		];
+	const auto Place = [&Area](const FBox2f& Where, const TSharedRef<SWidget>& Content)
+	{
+		Area->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Where.Min.X, Where.Min.Y, 0.0f, 0.0f)
+		[ SNew(SBox).WidthOverride(Where.GetSize().X).HeightOverride(Where.GetSize().Y)[ Content ] ];
+	};
+
+	// In the order of EMageItemSlot. Around the robe, like on a body
+	const FBox2f Places[] = {
+		FBox2f(FVector2f(0.0f, 0.0f), FVector2f(124.0f, 236.0f)),
+		FBox2f(FVector2f(472.0f, 0.0f), FVector2f(596.0f, 236.0f)),
+		FBox2f(FVector2f(240.0f, 0.0f), FVector2f(356.0f, 116.0f)),
+		FBox2f(FVector2f(228.0f, 124.0f), FVector2f(368.0f, 304.0f)),
+		FBox2f(FVector2f(60.0f, 248.0f), FVector2f(176.0f, 364.0f)),
+		FBox2f(FVector2f(420.0f, 248.0f), FVector2f(536.0f, 364.0f)),
+		FBox2f(FVector2f(381.0f, 72.0f), FVector2f(459.0f, 150.0f)),
+		FBox2f(FVector2f(137.0f, 158.0f), FVector2f(215.0f, 236.0f)),
+		FBox2f(FVector2f(381.0f, 158.0f), FVector2f(459.0f, 236.0f)),
+	};
+	static_assert(UE_ARRAY_COUNT(Places) == MageItems::SlotCount);
+	for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
+	{
+		Place(Places[Index], MakeCell(Index, true));
+	}
+
+	// The dishes in the corner, and what they are made of next to them
+	Place(FBox2f(FVector2f(0.0f, 380.0f), FVector2f(92.0f, 472.0f)), MakeFoodCell(EMageFood::RoastChicken));
+	Place(FBox2f(FVector2f(98.0f, 380.0f), FVector2f(190.0f, 472.0f)), MakeFoodCell(EMageFood::GrilledMeat));
+	Place(FBox2f(FVector2f(206.0f, 408.0f), FVector2f(270.0f, 472.0f)), MakeFoodCell(EMageFood::RawChicken));
+	Place(FBox2f(FVector2f(276.0f, 408.0f), FVector2f(340.0f, 472.0f)), MakeFoodCell(EMageFood::RawMeat));
+
+	return SNew(SBox).HeightOverride(472.0f)[ Area ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeFoodCell(EMageFood Kind)
+{
+	const TSharedRef<SWidget> Cell = SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+		+ SOverlay::Slot().Padding(8.0f)
+		[
+			SNew(SMageIcon).Image(GetIcon(GetFoodIcon(Kind)))
+			.Color_Lambda([this, Kind] { return GetFood(Kind) > 0 ? FLinearColor::White : FLinearColor(1.0f, 1.0f, 1.0f, 0.15f); })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(8.0f, 4.0f)
+		[
+			// On the one that would be eaten now
+			SNew(STextBlock).Font(Font(12)).ColorAndOpacity(PaleGold)
+			.Text_Lambda([this, Kind] { return GetNextDish() == Kind ? INVTEXT("R") : FText::GetEmpty(); })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(8.0f, 4.0f)
+		[ SNew(STextBlock).Font(Font(12)).Text_Lambda([this, Kind] { return FText::AsNumber(GetFood(Kind)); }) ];
+	FoodCells.Add({ Cell, Kind });
+	return Cell;
+}
+
+TSharedRef<SWidget> SMageHud::MakeCosmetics()
+{
+	const TSharedRef<SUniformGridPanel> Skins = SNew(SUniformGridPanel).SlotPadding(FMargin(4.0f));
+	for (int32 Index = 0; Index < MagePets::KindCount; ++Index)
+	{
+		Skins->AddSlot(Index % 3, Index / 3)[ MakePetSkin(static_cast<EMagePetKind>(Index)) ];
+	}
+
+	const auto GetPet = [this] { return GetState() ? GetState()->GetPet() : EMagePetKind::LittleSlime; };
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 8.0f, 0.0f, 12.0f)
+		[ SNew(STextBlock).Font(Font(18)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Pet", "Pet")) ]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).HeightOverride(430.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SMageIcon).Image(GetIcon(TEXT("Backdrop"))) ]
+				+ SOverlay::Slot().Padding(0.0f, 95.0f, 0.0f, 135.0f)
+				[ SNew(SMageIcon).Image_Lambda([this, GetPet] { return GetIcon(GetPetIcon(GetPet())); }) ]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom)
+				[ SNew(STextBlock).Font(Font(20)).Text_Lambda([GetPet] { return FText::FromString(MagePets::GetName(GetPet())); }) ]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(4.0f, 24.0f, 0.0f, 8.0f)
+		[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Skins", "Skins")) ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)[ Skins ];
+}
+
+TSharedRef<SWidget> SMageHud::MakePetSkin(EMagePetKind Kind)
+{
+	const auto IsOwned = [this, Kind] { return GetState() && GetState()->HasPet(Kind); };
+	const auto IsUsed = [this, Kind] { return GetState() && GetState()->GetPet() == Kind; };
+	return SNew(SBox).WidthOverride(190.0f).HeightOverride(200.0f)
+	[
+		SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+			.OnClicked_Lambda([this, IsOwned, Kind]
+			{
+				AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+				if (Player && IsOwned())
+				{
+					Player->ServerChoosePet(Kind);
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().FillHeight(1.0f).Padding(24.0f, 14.0f, 24.0f, 4.0f)
+				[
+					SNew(SMageIcon).Image(GetIcon(GetPetIcon(Kind)))
+					.Color_Lambda([IsOwned] { return IsOwned() ? FLinearColor::White : FLinearColor(1.0f, 1.0f, 1.0f, 0.15f); })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[ SNew(STextBlock).Font(Font(13)).Text(FText::FromString(MagePets::GetName(Kind))) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 12.0f)
+				[
+					SNew(STextBlock).Font(Font(11, false))
+					.ColorAndOpacity_Lambda([IsUsed] { return IsUsed() ? PaleGold : FLinearColor(0.6f, 0.6f, 0.65f); })
+					.Text_Lambda([IsOwned, IsUsed, Kind]
+					{
+						return IsUsed() ? LOCTEXT("SkinUsed", "In use") : IsOwned() ? LOCTEXT("SkinOwned", "Click to use") : FText::FromString(MagePets::GetSource(Kind));
+					})
+				]
+			]
+		]
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(&ActiveFrame)
+			.Visibility_Lambda([IsUsed] { return IsUsed() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeDetails()
+{
+	const auto Line = [this](FText FDetails::* Text, const FSlateFontInfo& LineFont, FLinearColor FDetails::* Color)
+	{
+		return SNew(STextBlock).Font(LineFont).WrapTextAt(DetailsWidth - 32.0f)
+			.Visibility_Lambda([this, Text] { return (Details.*Text).IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+			.ColorAndOpacity_Lambda([this, Color] { return Details.*Color; })
+			.Text_Lambda([this, Text] { return Details.*Text; });
+	};
+
+	return SAssignNew(DetailsCard, SBox).WidthOverride(DetailsWidth)
+	.Visibility_Lambda([this] { return Details.Anchor.IsValid() ? EVisibility::HitTestInvisible : EVisibility::Hidden; })
+	[
+		SNew(SBorder).BorderImage(&DetailsFrame).Padding(3.0f)
+		.BorderBackgroundColor_Lambda([this] { return Details.Color; })
+		[
+			SNew(SBorder).BorderImage(&DetailsFill).Padding(13.0f, 10.0f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[ Line(&FDetails::Title, Font(16), &FDetails::Color) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[ Line(&FDetails::Kind, Font(12, false), &FDetails::Soft) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)[ Line(&FDetails::Value, Font(14), &FDetails::Bright) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)[ Line(&FDetails::Comparison, Font(12, false), &FDetails::ComparisonColor) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)[ Line(&FDetails::Help, Font(11, false), &FDetails::Soft) ]
+			]
+		]
+	];
+}
+
+void SMageHud::Tick(const FGeometry& Geometry, const double Now, const float DeltaSeconds)
+{
+	SCompoundWidget::Tick(Geometry, Now, DeltaSeconds);
+
+	Details = FDetails();
+	if (!HUD.IsValid() || (HUD->GetPanel() != EMagePanel::Inventory && !IsFusing()))
+	{
+		return;
+	}
+
+	for (const FCell& Cell : Cells)
+	{
+		if (Cell.Widget->IsHovered())
+		{
+			Details.Anchor = Cell.Widget;
+			DescribeItem(Cell.Index, Cell.bEquipment);
+			// An empty space of the bag has nothing to say
+			if (Details.Title.IsEmpty())
+			{
+				Details.Anchor.Reset();
+			}
+		}
+	}
+	for (const FFoodCell& Cell : FoodCells)
+	{
+		if (Cell.Widget->IsHovered())
+		{
+			Details.Anchor = Cell.Widget;
+			DescribeFood(Cell.Kind);
+		}
+	}
+	if (Details.Anchor.IsValid())
+	{
+		// To its left, always inside the screen
+		const FVector2f Corner = Geometry.AbsoluteToLocal(Details.Anchor->GetTickSpaceGeometry().GetAbsolutePosition());
+		const FVector2f Free = Geometry.GetLocalSize() - FVector2f(DetailsCard->GetDesiredSize());
+		Details.Position = FVector2f(FMath::Clamp(Corner.X - DetailsWidth - 8.0f, 0.0f, FMath::Max(Free.X, 0.0f)), FMath::Clamp(Corner.Y, 8.0f, FMath::Max(Free.Y - 8.0f, 8.0f)));
+	}
+}
+
+void SMageHud::DescribeItem(int32 Index, bool bEquipment)
+{
+	const FMageItem Item = GetItem(Index, bEquipment);
+	if (Item.IsEmpty())
+	{
+		if (bEquipment)
+		{
+			Details.Title = FText::FromString(MageItems::GetSlotName(static_cast<EMageItemSlot>(Index)));
+			Details.Kind = LOCTEXT("NothingWorn", "Nothing worn here");
+		}
+		return;
+	}
+
+	Details.Title = FText::FromString(MageItems::GetName(Item));
+	Details.Color = MageItems::GetColor(Item.Rarity);
+	Details.Kind = FText::Format(LOCTEXT("ItemKind", "Level {0}     Power {1}"), Item.Level, MageItems::GetPower(Item));
+	Details.Value = FText::FromString(MageItems::DescribeValue(Item));
+	Details.Help = IsFusing() ? LOCTEXT("FuseClick", "Click to improve it") : bEquipment ? LOCTEXT("WornClick", "Click to take it off")
+		: LOCTEXT("BagClick", "Click to put it on\nShift + right click to destroy it");
+	if (!bEquipment)
+	{
+		const FMageItem Worn = GetItem(static_cast<int32>(Item.Slot), true);
+		const float Difference = Worn.IsEmpty() ? 1.0f : MageItems::GetValue(Item) - MageItems::GetValue(Worn);
+		Details.Comparison = Worn.IsEmpty() ? LOCTEXT("NoneWorn", "You wear nothing there")
+			: FText::Format(LOCTEXT("NowWorn", "You wear: {0}"), FText::FromString(MageItems::DescribeValue(Worn)));
+		Details.ComparisonColor = FMath::IsNearlyZero(Difference) ? Details.Soft
+			: Difference > 0.0f ? FLinearColor(0.2f, 0.85f, 0.2f) : FLinearColor(1.0f, 0.2f, 0.12f);
+	}
+}
+
+void SMageHud::DescribeFood(EMageFood Kind)
+{
+	Details.Title = FText::FromString(MageFood::GetName(Kind));
+	Details.Color = MageFood::GetColor();
+	Details.Kind = FText::Format(LOCTEXT("FoodAmount", "You have {0}"), GetFood(Kind));
+	if (MageFood::GetIngredient(Kind) != EMageFood::Count)
+	{
+		const int32 Level = GetState() ? GetState()->GetTrade(EMageTrade::Cooking).Level : 1;
+		Details.Value = FText::Format(LOCTEXT("DishValue", "Recovers {0} % of your life in {1} seconds"),
+			FMath::RoundToInt(MageFood::GetHealedLife(Level) * 100.0f), FMath::RoundToInt(MageFood::HealingTime));
+		Details.Help = GetNextDish() == Kind ? LOCTEXT("DishHelp", "Press R to eat it") : FText::GetEmpty();
+		return;
+	}
+	for (const EMageFood Dish : MageFood::Dishes)
+	{
+		if (MageFood::GetIngredient(Dish) == Kind)
+		{
+			Details.Value = FText::Format(LOCTEXT("IngredientValue", "{0} make a {1}"), MageFood::IngredientsPerDish, FText::FromString(MageFood::GetName(Dish)));
+			Details.Help = LOCTEXT("IngredientHelp", "At the cooking station in the city");
+		}
+	}
+}
+
+const FSlateBrush* SMageHud::GetIcon(const FString& Name) const
+{
+	return Icons.FindChecked(Name).Get();
+}
+
+FString SMageHud::GetItemIcon(EMageItemSlot Slot)
+{
+	return MageItems::GetSlotName(Slot).Replace(TEXT(" "), TEXT(""));
+}
+
+FString SMageHud::GetFoodIcon(EMageFood Kind)
+{
+	return MageFood::GetName(Kind).Replace(TEXT(" "), TEXT(""));
+}
+
+FString SMageHud::GetPetIcon(EMagePetKind Kind)
+{
+	return Kind == EMagePetKind::KingSlime ? TEXT("KingSlime") : TEXT("LittleSlime");
+}
+
+TSharedRef<SWidget> SMageHud::MakeItems()
+{
+	const auto Fill = [this](const TSharedRef<SUniformGridPanel>& Grid, int32 Count, bool bEquipment)
+	{
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			Grid->AddSlot(Index % 5, Index / 5)[ SNew(SBox).WidthOverride(62.0f).HeightOverride(62.0f)[ MakeCell(Index, bEquipment) ] ];
+		}
+	};
+	const TSharedRef<SUniformGridPanel> Worn = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
+	Fill(Worn, MageItems::SlotCount, true);
+	const TSharedRef<SUniformGridPanel> Bag = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
+	Fill(Bag, MageItems::BagSize, false);
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[ Worn ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 6.0f)[ SNew(STextBlock).Font(Font(13)).Text(LOCTEXT("Bag", "Bag")) ]
+		+ SVerticalBox::Slot().AutoHeight()[ Bag ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeFusion()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)
+		[
+			SNew(STextBlock).Font(Font(13))
+			.Text_Lambda([this] { return FText::Format(LOCTEXT("CraftingLevel", "Crafting level: {0}"), GetState() ? GetState()->GetTrade(EMageTrade::Crafting).Level : 1); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()[ MakeItems() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 8.0f)
+		[
+			SNew(SBox).HeightOverride(126.0f)
+			[ SNew(STextBlock).Font(Font(12, false)).Text_Lambda([this] { return DescribeFusion(); }) ]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).HeightOverride(44.0f)
+			[
+				SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.IsEnabled_Lambda([this] { return CanFuse(); })
+				.OnClicked_Lambda([this]
+				{
+					AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+					if (Player && CanFuse())
+					{
+						Player->ServerFuse(HUD->GetMainIndex(), HUD->IsMainWorn(), GetItem(HUD->GetMainIndex(), HUD->IsMainWorn()));
+					}
+					return FReply::Handled();
+				})
+				[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Fuse", "Fuse")) ]
+			]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeCooking()
+{
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 12.0f)
+		[
+			SNew(STextBlock).Font(Font(13))
+			.Text_Lambda([this] { return FText::Format(LOCTEXT("CookingLevel", "Cooking level: {0}"), GetState() ? GetState()->GetTrade(EMageTrade::Cooking).Level : 1); })
+		];
+	for (const EMageFood Dish : MageFood::Dishes)
+	{
+		List->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 12.0f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(12, false))
+				.Text_Lambda([this, Dish]
+				{
+					const EMageFood Ingredient = MageFood::GetIngredient(Dish);
+					return FText::FromString(FString::Printf(TEXT("%s   (you have %d)\n%s: %d of %d"), *MageFood::GetName(Dish), GetFood(Dish),
+						*MageFood::GetName(Ingredient), GetFood(Ingredient), MageFood::IngredientsPerDish));
+				})
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).WidthOverride(84.0f).HeightOverride(44.0f)
+				[
+					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.IsEnabled_Lambda([this, Dish] { return GetState() && GetState()->CanCook(Dish); })
+					.OnClicked_Lambda([this, Dish]
+					{
+						if (AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr)
+						{
+							Player->ServerCook(Dish);
+						}
+						return FReply::Handled();
+					})
+					[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Cook", "Cook")) ]
+				]
+			]
+		];
+	}
+	List->AddSlot().AutoHeight()
+	[
+		SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+		.Text_Lambda([this]
+		{
+			const int32 Level = GetState() ? GetState()->GetTrade(EMageTrade::Cooking).Level : 1;
+			return FText::Format(LOCTEXT("MealHelp", "Every dish recovers {0} % of your life\nin {1} seconds. Press R to eat.\nEach cooking level adds 1 %"),
+				FMath::RoundToInt(MageFood::GetHealedLife(Level) * 100.0f), FMath::RoundToInt(MageFood::HealingTime));
+		})
+	];
+	return List;
+}
+
+int32 SMageHud::GetFood(EMageFood Kind) const
+{
+	return GetState() ? GetState()->GetFood(Kind) : 0;
+}
+
+EMageFood SMageHud::GetNextDish() const
+{
+	return GetState() ? GetState()->GetNextDish() : EMageFood::Count;
+}
+
+bool SMageHud::IsFusing() const
+{
+	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Fusion;
+}
+
+bool SMageHud::CanFuse() const
+{
+	return HUD.IsValid() && GetState() && GetState()->FindFusionMaterials(HUD->GetMainIndex(), HUD->IsMainWorn()).Num() >= MageItems::FusionMaterials;
+}
+
+FText SMageHud::DescribeFusion() const
+{
+	const FMageItem Main = HUD.IsValid() ? GetItem(HUD->GetMainIndex(), HUD->IsMainWorn()) : FMageItem();
+	if (Main.IsEmpty())
+	{
+		return LOCTEXT("FusionHelp", "Click on the piece you want to improve.\nIt takes 3 more of the same kind and\nrarity from your bag.");
+	}
+	if (!MageItems::CanBeFused(Main))
+	{
+		return FText::FromString(MageItems::GetName(Main) + TEXT("\nIt already has the best rarity"));
+	}
+
+	const FMageItem Fused = MageItems::GetFused(Main);
+	const int32 Materials = GetState()->FindFusionMaterials(HUD->GetMainIndex(), HUD->IsMainWorn()).Num();
+	return FText::FromString(FString::Printf(TEXT("%s  >  %s\nNow:  %s\nAfter:  %s\nMaterials in the bag: %d of %d\nChance: %.0f %%\nIf it fails, only the materials are lost"),
+		*MageItems::GetName(Main), *MageItems::GetName(Fused), *MageItems::DescribeValue(Main), *MageItems::DescribeValue(Fused),
+		FMath::Min(Materials, MageItems::FusionMaterials), MageItems::FusionMaterials,
+		MageItems::GetFusionChance(Main.Rarity, GetState()->GetTrade(EMageTrade::Crafting).Level) * 100.0f));
+}
+
+TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, bool bEquipment)
+{
+	const TSharedRef<SBorder> Cell = SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0.0f)
+		.OnMouseButtonDown_Lambda([this, Index, bEquipment](const FGeometry&, const FPointerEvent& Event) { return OnCellClicked(Event, Index, bEquipment); })
+		// Otherwise the second click of a fast pair would reach the game
+		.OnMouseDoubleClick_Lambda([this, Index, bEquipment](const FGeometry&, const FPointerEvent& Event) { return OnCellClicked(Event, Index, bEquipment); });
+	Cell->SetContent(
+		SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image_Lambda([this, Index, bEquipment]() -> const FSlateBrush*
+			{
+				const FMageItem Item = GetItem(Index, bEquipment);
+				return Item.IsEmpty() ? &SlotFrame : &RarityFrames[static_cast<int32>(Item.Rarity)];
+			})
+		]
+		+ SOverlay::Slot().Padding(8.0f)
+		[
+			SNew(SMageIcon)
+			.Image_Lambda([this, Index, bEquipment]() -> const FSlateBrush*
+			{
+				const FMageItem Item = GetItem(Index, bEquipment);
+				return !Item.IsEmpty() ? GetIcon(GetItemIcon(Item.Slot)) : bEquipment ? GetIcon(GetItemIcon(static_cast<EMageItemSlot>(Index))) : nullptr;
+			})
+			// What goes in an empty slot is only hinted
+			.Color_Lambda([this, Index, bEquipment] { return GetItem(Index, bEquipment).IsEmpty() ? FLinearColor(1.0f, 1.0f, 1.0f, 0.12f) : FLinearColor::White; })
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(7.0f, 3.0f)
+		[
+			SNew(STextBlock).Font(Font(11))
+			.Text_Lambda([this, Index, bEquipment]
+			{
+				const FMageItem Item = GetItem(Index, bEquipment);
+				return Item.IsEmpty() ? FText::GetEmpty() : FText::Format(LOCTEXT("CellLevel", "Lv {0}"), Item.Level);
+			})
+		]
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(&HighlightFrame)
+			.Visibility_Lambda([this, Weak = TWeakPtr<SWidget>(Cell)] { return Details.Anchor.IsValid() && Details.Anchor == Weak.Pin() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		]
+		+ SOverlay::Slot()
+		[
+			SNew(SImage).Image(&MainFrame)
+			.Visibility_Lambda([this, Index, bEquipment] { return IsFusing() && HUD->GetMainIndex() == Index && HUD->IsMainWorn() == bEquipment ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		]);
+	Cells.Add({ Cell, Index, bEquipment });
+	return Cell;
+}
+
+FMageItem SMageHud::GetItem(int32 Index, bool bEquipment) const
+{
+	const AMagePlayerState* State = GetState();
+	const TArray<FMageItem>* From = !State ? nullptr : bEquipment ? &State->GetEquipment() : &State->GetBag();
+	return From && From->IsValidIndex(Index) ? (*From)[Index] : FMageItem();
+}
+
+FReply SMageHud::OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment)
+{
+	AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+	if (IsFusing())
+	{
+		HUD->ChoosePiece(Index, bEquipment);
+	}
+	else if (Player && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+	{
+		if (bEquipment)
+		{
+			Player->ServerUnequip(static_cast<EMageItemSlot>(Index));
+		}
+		else
+		{
+			Player->ServerEquip(Index);
+		}
+	}
+	else if (Player && !bEquipment && Event.GetEffectingButton() == EKeys::RightMouseButton && Event.IsShiftDown())
+	{
+		Player->ServerDestroyItem(Index);
+	}
+	return FReply::Handled();
+}
+
+TSharedRef<SWidget> SMageHud::MakeSkills()
+{
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	const FText Keys[] = { LOCTEXT("LeftClick", "Left click"), LOCTEXT("RightClick", "Right click"), INVTEXT("Q"), INVTEXT("E") };
+	for (int32 Index = 0; Index < static_cast<int32>(EMageAbilitySlot::Count); ++Index)
+	{
+		List->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 12.0f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Font(Font(13))
+				.Text_Lambda([this, Index, Key = Keys[Index]] { return FText::Format(INVTEXT("{0}  ({1})"), FText::FromString(GetClass().Slots[Index].Name), Key); })
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+				.Text_Lambda([this, Index]
+				{
+					const UMageAbility* Ability = GetClass().Slots[Index].Ability.GetDefaultObject();
+					return FText::Format(LOCTEXT("SkillValues", "Damage {0}     Mana {1}     Cooldown {2} s"),
+						FMath::RoundToInt(Ability->GetDamageFor(GetPlayer())), Ability->GetManaCost(), Decimals(Ability->GetCooldownFor(GetPlayer())));
+				})
+			]
+		];
+	}
+
+	List->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 8.0f)
+	[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Trades", "Secondary skills")) ];
+	const TCHAR* Trades[] = { TEXT("Crafting"), TEXT("Cooking") };
+	static_assert(UE_ARRAY_COUNT(Trades) == static_cast<int32>(EMageTrade::Count));
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Trades); ++Index)
+	{
+		List->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+		[
+			SNew(STextBlock).Font(Font(13))
+			.Text_Lambda([this, Index, Name = FString(Trades[Index])]
+			{
+				const FMageTradeProgress Trade = GetState() ? GetState()->GetTrades()[Index] : FMageTradeProgress();
+				return FText::FromString(Trade.Level >= FMageTradeProgress::MaxLevel ? FString::Printf(TEXT("%s:  level %d"), *Name, Trade.Level)
+					: FString::Printf(TEXT("%s:  level %d   (%d / %d XP)"), *Name, Trade.Level, Trade.Experience, FMageTradeProgress::GetExperienceToNextLevel(Trade.Level)));
+			})
+		];
+	}
+	return List;
+}
+
+TSharedRef<SWidget> SMageHud::MakeCharacter()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(STextBlock).Font(Font(13, false)).LineHeightPercentage(1.4f)
+			.Text_Lambda([this]
+			{
+				const AMagePlayerState* State = GetState();
+				FString Bonuses;
+				for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
+				{
+					if (const FMageItem Item = GetItem(Index, true); !Item.IsEmpty())
+					{
+						Bonuses += TEXT("\n") + MageItems::DescribeValue(Item);
+					}
+				}
+				return FText::Format(LOCTEXT("CharacterValues", "Class:  {0}\nLevel:  {1}\nLife:  {2} / {3}\nMana:  {4} / {5}\nPower:  {6}{7}"),
+					FText::FromString(GetClass().Name), State ? State->GetMageLevel() : 1,
+					FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetHealthAttribute())), FMath::RoundToInt(GetAttribute(UMageAttributeSet::GetMaxHealthAttribute())),
+					FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetManaAttribute())), FMath::RoundToInt(GetAttribute(UMageAttributeSet::GetMaxManaAttribute())), State ? State->GetPower() : 0, FText::FromString(Bonuses));
+			})
+		];
+}
+
+const AMageCharacter* SMageHud::GetPlayer() const
+{
+	return HUD.IsValid() ? Cast<AMageCharacter>(HUD->GetOwningPawn()) : nullptr;
+}
+
+const AMagePlayerState* SMageHud::GetState() const
+{
+	const APlayerController* Owner = HUD.IsValid() ? HUD->GetOwningPlayerController() : nullptr;
+	return Owner ? Owner->GetPlayerState<AMagePlayerState>() : nullptr;
+}
+
+FMageClassInfo SMageHud::GetClass() const
+{
+	const AMageCharacter* Player = GetPlayer();
+	return MageClasses::GetInfo(Player ? Player->GetMageClass() : EMageClass::Fire);
+}
+
+float SMageHud::GetAttribute(const FGameplayAttribute& Attribute) const
+{
+	const AMageCharacter* Player = GetPlayer();
+	return Player ? Player->GetAbilitySystemComponent()->GetNumericAttribute(Attribute) : 0.0f;
+}
+
+bool SMageHud::CanPay(EMageAbilitySlot Slot) const
+{
+	return GetAttribute(UMageAttributeSet::GetManaAttribute()) >= GetClass().Slots[static_cast<int32>(Slot)].Ability.GetDefaultObject()->GetManaCost();
+}
+
+float SMageHud::GetReadiness(EMageAbilitySlot Slot, float& OutRemaining) const
+{
+	float Duration = 0.0f;
+	const AMageCharacter* Player = GetPlayer();
+	OutRemaining = Player ? Player->GetSlotCooldown(Slot, Duration) : 0.0f;
+	return Duration > 0.0f ? 1.0f - OutRemaining / Duration : 1.0f;
+}
+
+bool SMageHud::IsZoneCompleted() const
+{
+	const AMageCharacter* Player = GetPlayer();
+	const AMagePlayerState* State = GetState();
+	if (Player && State)
+	{
+		for (const AMageHuntingZone* Zone : TActorRange<AMageHuntingZone>(Player->GetWorld()))
+		{
+			if (State->GetMageLevel() >= Zone->MaxLevel && Zone->Contains(Player->GetActorLocation()))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+#undef LOCTEXT_NAMESPACE

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffe9a0"/><stop offset="0.5" stop-color="#c8922e"/><stop offset="1" stop-color="#6b4312"/></linearGradient><linearGradient id="cloth" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#5277d8"/><stop offset="1" stop-color="#141d52"/></linearGradient></defs>
+<ellipse cx="64" cy="98" rx="58" ry="17" fill="url(#cloth)" stroke="#080d29" stroke-width="2.5"/>
+<ellipse cx="64" cy="94" rx="37" ry="9" fill="#0a1030"/>
+<path d="M30 92 C40 66 46 40 60 18 C70 4 92 6 106 26 C94 20 86 24 84 34 C86 56 92 74 98 92 C84 103 44 103 30 92 Z" fill="url(#cloth)" stroke="#080d29" stroke-width="2.5"/>
+<path d="M60 18 C70 4 92 6 106 26 C94 20 86 24 84 34 C74 34 66 28 60 18 Z" fill="#7f9df0" fill-opacity="0.45"/>
+<path d="M30 92 L35 79 C50 88 78 88 94 79 L98 92 C84 103 44 103 30 92 Z" fill="url(#gold)" stroke="#2b1905" stroke-width="1.5"/>
+<path d="M56 82 L72 82 L72 99 L56 99 Z" fill="#141d52" stroke="#ffe9a0" stroke-width="3"/>
+<path d="M66 46 L69 54 L77 57 L69 60 L66 68 L63 60 L55 57 L63 54 Z" fill="#ffe9a0"/>
+</svg>

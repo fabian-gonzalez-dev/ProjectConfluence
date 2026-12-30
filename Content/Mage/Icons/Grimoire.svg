@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffe9a0"/><stop offset="0.5" stop-color="#c8922e"/><stop offset="1" stop-color="#6b4312"/></linearGradient><linearGradient id="cover" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#8b4fc4"/><stop offset="1" stop-color="#2a0f4a"/></linearGradient></defs>
+<g transform="rotate(-9 64 64)">
+<path d="M30 14 L100 14 L106 20 L106 114 L36 114 L30 108 Z" fill="#e6d7ad" stroke="#3a2a12" stroke-width="2"/>
+<path d="M100 24 L100 110 M103 24 L103 112" stroke="#a8935f" stroke-width="1.2" fill="none"/>
+<path d="M24 10 L94 10 Q98 10 98 14 L98 104 Q98 108 94 108 L24 108 Q20 108 20 104 L20 14 Q20 10 24 10 Z" fill="url(#cover)" stroke="#16062b" stroke-width="2.5"/>
+<path d="M32 10 L32 108" stroke="#16062b" stroke-width="2.5"/>
+<path d="M80 10 L98 10 L98 28 Z M80 108 L98 108 L98 90 Z M34 10 L50 10 L34 26 Z M34 108 L50 108 L34 92 Z" fill="url(#gold)"/>
+<circle cx="65" cy="59" r="23" fill="none" stroke="url(#gold)" stroke-width="3.5"/>
+<path d="M65 38 L70 54 L86 59 L70 64 L65 80 L60 64 L44 59 L60 54 Z" fill="url(#gold)"/>
+<circle cx="65" cy="59" r="5" fill="#7fe6ff"/>
+</g></svg>

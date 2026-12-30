@@ -1,0 +1,127 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "MageClasses.h"
+#include "MageFood.h"
+#include "MageItems.h"
+#include "MageTrades.h"
+#include "MagePlayerController.generated.h"
+
+class AMageLoot;
+class UMageSaveGame;
+enum class EMagePanel : uint8;
+
+/** Keeps the cursor visible while playing, since it is used to aim */
+UCLASS()
+class AMagePlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+
+	AMagePlayerController();
+
+	/** Moves the camera closer (positive) or farther (negative), in mouse wheel steps */
+	void ZoomCamera(float Steps);
+
+	/** Chosen camera distance. Kept here so that it survives a respawn */
+	float GetCameraDistance() const { return CameraDistance; }
+
+	UFUNCTION(Server, Reliable)
+	void ServerEquip(int32 BagIndex);
+
+	UFUNCTION(Server, Reliable)
+	void ServerUnequip(EMageItemSlot Slot);
+
+	UFUNCTION(Server, Reliable)
+	void ServerDestroyItem(int32 BagIndex);
+
+	UFUNCTION(Server, Reliable)
+	void ServerChoosePet(EMagePetKind Kind);
+
+	UFUNCTION(Server, Reliable)
+	void ServerPickUp(AMageLoot* Loot);
+
+	/** Main is what the player sees there, so that a late click never spends other pieces. Needs a crafting station nearby */
+	UFUNCTION(Server, Reliable)
+	void ServerFuse(int32 MainIndex, bool bMainWorn, const FMageItem& Main);
+
+	UFUNCTION(Client, Reliable)
+	void ClientFused(bool bWorked, const FMageItem& Main);
+
+	/** Needs a cooking station nearby */
+	UFUNCTION(Server, Reliable)
+	void ServerCook(EMageFood Dish);
+
+	UFUNCTION(Client, Reliable)
+	void ClientFoodFound(EMageFood Food);
+
+	UFUNCTION(Client, Reliable)
+	void ClientItemFound(const FMageItem& Item);
+
+	UFUNCTION(Client, Reliable)
+	void ClientPetFound(EMagePetKind Kind);
+
+	UFUNCTION(Client, Unreliable)
+	void ClientWarn(const FString& Text);
+
+	/** Testing aid, only for the host and never in the final game. In the console: GiveItem Staff Legendary 10 */
+	UFUNCTION(Exec)
+	void GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level);
+
+	/** The same for food. E.g. GiveFood RawChicken 4 */
+	UFUNCTION(Exec)
+	void GiveFood(EMageFood Food, int32 Amount);
+
+	/** Testing aid, never in the final game. Clicks on the name of the closest piece on the ground */
+	UFUNCTION(Exec)
+	void ClickLoot();
+
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+
+	/** Server only. Chosen class, kept here so that it survives a respawn */
+	EMageClass MageClass = EMageClass::Fire;
+
+protected:
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual void SetupInputComponent() override;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float CameraDistance = 1100.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float MinCameraDistance = 500.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float MaxCameraDistance = 1800.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float CameraZoomStep = 120.0f;
+
+private:
+
+	/** Picks up the piece whose name is at that point of the screen. False if there is none */
+	bool ClickLootAt(const FVector2D& Screen);
+
+	void OnInteract();
+	void OnEat();
+	void OnPanelKey(EMagePanel Panel);
+
+	/** Name of the file. It can be changed with -MageSave=Name, e.g. to play as two people on one computer */
+	FString GetSaveSlot() const;
+	void LoadProgress();
+
+	/** Only writes if something changed */
+	void SaveProgress();
+
+	/** The progress travels with each player, so the server trusts what they bring */
+	UFUNCTION(Server, Reliable)
+	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
+		const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food, const TArray<EMagePetKind>& Pets, EMagePetKind Pet);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMageSaveGame> Progress;
+};

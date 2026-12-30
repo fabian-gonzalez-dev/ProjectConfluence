@@ -1,0 +1,148 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "MageClasses.h"
+#include "MageFood.h"
+#include "MageItems.h"
+#include "MagePets.h"
+#include "Styling/SlateTypes.h"
+#include "Widgets/SCompoundWidget.h"
+
+class AMageCharacter;
+class AMageHUD;
+class AMagePlayerController;
+class AMagePlayerState;
+enum class EMagePanel : uint8;
+
+/**
+ *  Screen interface: life and mana on the left, abilities in the center and menu buttons on the right.
+ *  Everything is read from the player every frame, so nothing has to notify it.
+ */
+class SMageHud : public SCompoundWidget
+{
+public:
+
+	SLATE_BEGIN_ARGS(SMageHud) {}
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& Args, AMageHUD* InHUD);
+
+	virtual void Tick(const FGeometry& Geometry, const double Now, const float DeltaSeconds) override;
+
+private:
+
+	TSharedRef<SWidget> MakeOrb(const FText& Label, const FLinearColor& Color, const FGameplayAttribute& Current, const FGameplayAttribute& Max);
+	TSharedRef<SWidget> MakeSlot(EMageAbilitySlot Slot);
+	/** The next dish, next to the abilities */
+	TSharedRef<SWidget> MakeMealSlot();
+	TSharedRef<SWidget> MakeExperience();
+	TSharedRef<SWidget> MakeButton(const FText& Label, const FText& Key, EMagePanel Panel);
+	TSharedRef<SWidget> MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content);
+	/** The whole right side of the screen: inventory and cosmetics, one tab each */
+	TSharedRef<SWidget> MakeWindow();
+	TSharedRef<SWidget> MakeTab(const FText& Label, EMagePanel Panel);
+	bool IsWindowOpen() const;
+	/** How much of the abilities the window would cover, on screens that are not wide */
+	float GetWindowOverlap() const;
+	TSharedRef<SWidget> MakeInventory();
+	/** Everything worn, placed like on a body, and the food */
+	TSharedRef<SWidget> MakeEquipment();
+	TSharedRef<SWidget> MakeFoodCell(EMageFood Kind);
+	TSharedRef<SWidget> MakeCosmetics();
+	TSharedRef<SWidget> MakePetSkin(EMagePetKind Kind);
+	TSharedRef<SWidget> MakeFusion();
+	TSharedRef<SWidget> MakeCooking();
+	/** Pieces worn and bag, to choose one at the crafting station */
+	TSharedRef<SWidget> MakeItems();
+	/** Space of the bag, or of the equipment if Slot is valid */
+	TSharedRef<SWidget> MakeCell(int32 Index, bool bEquipment);
+	FMageItem GetItem(int32 Index, bool bEquipment) const;
+	FReply OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment);
+	bool IsFusing() const;
+	bool CanFuse() const;
+	FText DescribeFusion() const;
+	/** Card about what is under the cursor */
+	TSharedRef<SWidget> MakeDetails();
+	void DescribeItem(int32 Index, bool bEquipment);
+	void DescribeFood(EMageFood Kind);
+
+	/** The icons are the files of Content/Mage/Icons */
+	const FSlateBrush* GetIcon(const FString& Name) const;
+	static FString GetItemIcon(EMageItemSlot Slot);
+	static FString GetFoodIcon(EMageFood Kind);
+	static FString GetPetIcon(EMagePetKind Kind);
+
+	TSharedRef<SWidget> MakeSkills();
+	TSharedRef<SWidget> MakeCharacter();
+
+	const AMageCharacter* GetPlayer() const;
+	const AMagePlayerState* GetState() const;
+	int32 GetFood(EMageFood Kind) const;
+	/** Count if there is none */
+	EMageFood GetNextDish() const;
+	FMageClassInfo GetClass() const;
+	float GetAttribute(const FGameplayAttribute& Attribute) const;
+	bool CanPay(EMageAbilitySlot Slot) const;
+	/** Zero right after casting and one when ready */
+	float GetReadiness(EMageAbilitySlot Slot, float& OutRemaining) const;
+	/** Whether the player is in a zone that no longer gives them experience */
+	bool IsZoneCompleted() const;
+
+	TWeakObjectPtr<AMageHUD> HUD;
+
+	struct FCell
+	{
+		TSharedPtr<SWidget> Widget;
+		int32 Index;
+		bool bEquipment;
+	};
+	TArray<FCell> Cells;
+
+	struct FFoodCell
+	{
+		TSharedPtr<SWidget> Widget;
+		EMageFood Kind;
+	};
+	TArray<FFoodCell> FoodCells;
+
+	/** What the card says. Without an anchor it is hidden */
+	struct FDetails
+	{
+		TSharedPtr<SWidget> Anchor;
+		FVector2f Position = FVector2f::ZeroVector;
+		FText Title;
+		FText Kind;
+		FText Value;
+		FText Comparison;
+		FText Help;
+		/** Of the title and the frame */
+		FLinearColor Color = FLinearColor(0.6f, 0.6f, 0.6f);
+		FLinearColor ComparisonColor = FLinearColor::White;
+		FLinearColor Bright = FLinearColor::White;
+		FLinearColor Soft = FLinearColor(0.6f, 0.6f, 0.65f);
+	};
+	FDetails Details;
+	TSharedPtr<SWidget> DetailsCard;
+
+	static constexpr float WindowWidth = 640.0f;
+	static constexpr float DetailsWidth = 330.0f;
+
+	TMap<FString, TSharedPtr<FSlateBrush>> Icons;
+	/** Indexed by EMageRarity */
+	TArray<FSlateRoundedBoxBrush> RarityFrames;
+
+	FSlateRoundedBoxBrush Circle = FSlateRoundedBoxBrush(FLinearColor::White, 60.0f);
+	FSlateRoundedBoxBrush Ring = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 64.0f, FLinearColor(0.35f, 0.3f, 0.2f), 3.0f);
+	FSlateRoundedBoxBrush SlotFrame = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 10.0f, FLinearColor(0.35f, 0.3f, 0.2f), 2.0f);
+	FSlateRoundedBoxBrush MainFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 10.0f, FLinearColor(1.0f, 0.8f, 0.1f), 4.0f);
+	FSlateRoundedBoxBrush SlotFill = FSlateRoundedBoxBrush(FLinearColor::White, 8.0f);
+	FSlateRoundedBoxBrush BarFill = FSlateRoundedBoxBrush(FLinearColor::White, 4.0f);
+	FSlateRoundedBoxBrush PanelFrame = FSlateRoundedBoxBrush(FLinearColor(0.015f, 0.015f, 0.025f, 0.94f), 12.0f, FLinearColor(0.35f, 0.3f, 0.2f), 2.0f);
+	FSlateRoundedBoxBrush WindowFrame = FSlateRoundedBoxBrush(FLinearColor(0.012f, 0.012f, 0.018f, 0.97f), 0.0f, FLinearColor(0.35f, 0.3f, 0.2f), 3.0f);
+	FSlateRoundedBoxBrush HighlightFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 10.0f, FLinearColor(0.85f, 0.85f, 0.85f), 2.0f);
+	FSlateRoundedBoxBrush ActiveFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 8.0f, FLinearColor(0.85f, 0.65f, 0.25f), 3.0f);
+	FSlateRoundedBoxBrush DetailsFrame = FSlateRoundedBoxBrush(FLinearColor::White, 8.0f);
+	FSlateRoundedBoxBrush DetailsFill = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.015f), 6.0f);
+	FButtonStyle ButtonStyle;
+};

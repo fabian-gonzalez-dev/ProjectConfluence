@@ -1,4 +1,6 @@
-# Game Design Document (GDD)
+# Project Confluence - Game Design Document (GDD)
+
+_Working title: several elements that flow together into one._
 
 ## Concept
 
@@ -127,7 +129,10 @@ Interface:
 
 - Bottom left: life and mana, as two spheres that empty.
 - Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana. Next to them, the food with its key, amount and cooldown.
-- Bottom right: buttons for inventory, skills and character. In the inventory, a click puts a piece on or takes it off, and Shift + right click destroys it.
+- Bottom right: buttons for inventory, skills and character.
+- The inventory takes the whole right side of the screen and has two tabs:
+  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Hovering over a piece shows a card with its level, power, stat and what is worn in its place. A click puts a piece on or takes it off, and Shift + right click destroys it.
+  - Cosmetics: for now, only the skin of the pet.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
 
@@ -157,7 +162,7 @@ Killing monsters gives experience (XP):
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag, equipment, secondary skills, food and pet are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag, equipment, secondary skills, food and pets are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -232,9 +237,12 @@ At the crafting station in the city, next to the path to the portal.
 
 **Will there be pets?**
 
-Yes. A pet follows its owner, does not fight, and picks up their pieces within 10 m. It is obtained by defeating the King Slime, the sub-boss of Hunting Zone 1, for the first time.
+Yes. A pet follows its owner, does not fight, and picks up their pieces within 10 m. Every player starts with one, the Little Slime, and gets more by defeating the bosses of the hunting zones.
 
-- It is a little slime with a crown. Nothing can hurt it, and it stays after its owner dies.
+- The first time a player defeats the boss of a hunting zone, they get a miniature of it as a pet. Everyone near when it dies gets their own.
+- For now there are two: the Little Slime and the Mini King Slime.
+- Only one follows at a time. A new pet comes out right away, and the player can change it in the Cosmetics tab of the inventory. They all do the same: only their skin changes. Those not found yet are shown with how to get them.
+- Nothing can hurt it, and it stays after its owner dies.
 - It also brings the ingredients of animals. If the bag is full, it leaves the pieces on the ground.
 
 **How is food obtained?**
@@ -326,7 +334,7 @@ The King Slime is the sub-boss of Hunting Zone 1:
 - It is too heavy to be knocked back.
 - If there is nobody within 25 m, it recovers all its life.
 - It lives at the far end of the zone and comes back 5 minutes after dying.
-- It drops 3 uncommon pieces for each player that is near and, the first time, the pet.
+- It drops 3 uncommon pieces for each player that is near and, the first time, its miniature as a pet.
 
 Animals live there too, up to 3 chickens (20 health) and 2 pigs (50 health). They never attack, run away for 3 s when they are hurt, and give no XP.
 
