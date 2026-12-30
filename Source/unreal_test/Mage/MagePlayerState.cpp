@@ -6,6 +6,7 @@ AMagePlayerState::AMagePlayerState()
 {
 	Bag.SetNum(MageItems::BagSize);
 	Equipment.SetNum(MageItems::SlotCount);
+	Trades.SetNum(static_cast<int32>(EMageTrade::Count));
 }
 
 void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -18,6 +19,7 @@ void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AMagePlayerState, bRestored);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Bag, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Equipment, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMagePlayerState, Trades, COND_OwnerOnly);
 }
 
 void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
@@ -49,7 +51,7 @@ void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
 }
 
 void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
-	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment)
+	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment, const TArray<FMageTradeProgress>& SavedTrades)
 {
 	if (!HasAuthority() || bRestored)
 	{
@@ -69,6 +71,11 @@ void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageCla
 	{
 		const FMageItem Item = MageItems::Validate(SavedEquipment[Index]);
 		Equipment[Index] = Item.Slot == static_cast<EMageItemSlot>(Index) ? Item : FMageItem();
+	}
+	for (int32 Index = 0; Index < Trades.Num() && Index < SavedTrades.Num(); ++Index)
+	{
+		Trades[Index].Level = FMath::Clamp(SavedTrades[Index].Level, 1, FMageTradeProgress::MaxLevel);
+		Trades[Index].Experience = FMath::Clamp(SavedTrades[Index].Experience, 0, FMageTradeProgress::GetExperienceToNextLevel(Trades[Index].Level) - 1);
 	}
 	ForceNetUpdate();
 }
@@ -122,6 +129,52 @@ void AMagePlayerState::DestroyItem(int32 BagIndex)
 		Bag[BagIndex] = FMageItem();
 		ForceNetUpdate();
 	}
+}
+
+TArray<int32> AMagePlayerState::FindFusionMaterials(int32 MainIndex, bool bMainWorn) const
+{
+	TArray<int32> Found;
+	const TArray<FMageItem>& From = bMainWorn ? Equipment : Bag;
+	if (!From.IsValidIndex(MainIndex) || !MageItems::CanBeFused(From[MainIndex]))
+	{
+		return Found;
+	}
+
+	const FMageItem& Main = From[MainIndex];
+	for (int32 Index = 0; Index < Bag.Num(); ++Index)
+	{
+		const bool bIsMain = !bMainWorn && Index == MainIndex;
+		if (!bIsMain && !Bag[Index].IsEmpty() && Bag[Index].Slot == Main.Slot && Bag[Index].Rarity == Main.Rarity)
+		{
+			Found.Add(Index);
+		}
+	}
+	Found.StableSort([this](int32 A, int32 B) { return Bag[A].Level < Bag[B].Level; });
+	return Found;
+}
+
+TOptional<bool> AMagePlayerState::Fuse(int32 MainIndex, bool bMainWorn, float Roll)
+{
+	const TArray<int32> Materials = FindFusionMaterials(MainIndex, bMainWorn);
+	if (!HasAuthority() || Materials.Num() < MageItems::FusionMaterials)
+	{
+		return {};
+	}
+
+	FMageItem& Main = (bMainWorn ? Equipment : Bag)[MainIndex];
+	FMageTradeProgress& Crafting = Trades[static_cast<int32>(EMageTrade::Crafting)];
+	const bool bWorked = Roll < MageItems::GetFusionChance(Main.Rarity, Crafting.Level);
+	Crafting.Add(MageItems::GetFusionExperience(Main.Rarity));
+	for (int32 Index = 0; Index < (bWorked ? MageItems::FusionMaterials : MageItems::FusionLoss); ++Index)
+	{
+		Bag[Materials[Index]] = FMageItem();
+	}
+	if (bWorked)
+	{
+		Main = MageItems::GetFused(Main);
+	}
+	OnEquipmentChanged();
+	return bWorked;
 }
 
 void AMagePlayerState::OnEquipmentChanged()

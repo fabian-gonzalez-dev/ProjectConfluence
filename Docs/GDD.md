@@ -117,7 +117,8 @@ Controls:
 | Q | Area |
 | E | Ultimate |
 | Wheel | Zoom |
-| F | Use the altar |
+| Left click on the name of a piece on the ground | Pick it up |
+| F | Use the altar or the crafting station |
 | I, K, C | Open the inventory, skills or character window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
 
@@ -153,13 +154,28 @@ Killing monsters gives experience (XP):
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag and equipment are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag, equipment and secondary skills are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
 Yes. The combination can be undone, but it costs a resource that has to be farmed.
 
 _Pending: which resource it is, where it comes from and how much it costs._
+
+**Are there other things to level up?**
+
+Yes, secondary skills, inspired by New World: Aeternum. They go up by practicing them, not by killing monsters, and are the same for every class.
+
+| Skill | How it goes up | Reward | State |
+| --- | --- | --- | --- |
+| Crafting | Fusing equipment, whether it works or not | Better chances of fusing | In the prototype |
+| Cooking | Cooking the ingredients of animals | _Pending_ | Planned |
+| Mining | _Pending_ | _Pending_ | Planned |
+| Logging | _Pending_ | _Pending_ | Planned |
+| Gathering | _Pending_ | _Pending_ | Planned |
+
+- Each skill has 20 levels. Going up takes 50 XP times the current level.
+- They are shown in the skills window and saved with the rest of the progress.
 
 ## Loot
 
@@ -178,7 +194,7 @@ Only stats. There is one piece per slot, and each slot improves a different stat
 | Accessories | Amulet | Mana recovery | +5 % |
 | Accessories | Life ring | Maximum life | +5 |
 | Accessories | Mana ring | Maximum mana | +5 |
-| Food | _Pending_ | _Pending_ | _Pending_ |
+| Food | _Not in the prototype yet_ | _Pending_ | |
 
 - The values are multiplied by the rarity, and grow 10 % per level of the piece.
 - Every class uses the same pieces with the same values. The rule that all classes have the same damage and attack speed refers to the values without equipment.
@@ -187,23 +203,46 @@ Only stats. There is one piece per slot, and each slot improves a different stat
 
 **How are they obtained?**
 
-Monsters drop them. The rarer, the less likely:
+Monsters only drop common and uncommon pieces. The better ones are crafted by fusing:
 
-| Rarity | Color | Multiplier | Chance per monster |
-| --- | --- | --- | --- |
-| Common | White | x1 | 8 % |
-| Uncommon | Green | x1.5 | 3 % |
-| Rare | Blue | x2 | 1 % |
-| Epic | Purple | x3 | Only sub-bosses |
-| Legendary | Gold | x4 | Only sub-bosses |
+| Rarity | Color | Multiplier | Chance per monster | Chance of fusing it into the next rarity | Crafting XP per fusion |
+| --- | --- | --- | --- | --- | --- |
+| Common | White | x1 | 20 % | 90 % | 10 |
+| Uncommon | Green | x1.5 | 10 % | 70 % | 20 |
+| Rare | Blue | x2 | Only by fusing | 45 % | 40 |
+| Epic | Purple | x3 | Only by fusing | 25 % | 80 |
+| Legendary | Gold | x4 | Only by fusing | Highest rarity | |
 
 - Beetles drop twice as often, and bats half as often.
 - The piece has the level of the player, up to the highest level of the zone.
 - Each player rolls separately and only sees their own pieces, so nobody competes for them.
-- They are picked up by walking near them, and disappear after one minute. If the bag is full they stay on the ground.
-- Pets will collect them for the player.
+- They are picked up by clicking on their name, from up to 6 m away, and disappear after one minute. If the bag is full they stay on the ground.
 
-_Pending: sub-bosses, pets and food._
+**How does fusing work?**
+
+At the crafting station in the city, next to the path to the portal.
+
+- You choose a main piece, from the bag or worn, and it takes 3 more of the same kind and rarity from the bag, the lowest levels first. Worn pieces are never used as materials.
+- If it works, the main piece goes up one rarity and keeps its level.
+- If it fails, only one of the 3 materials is lost, the one with the lowest level, and the main piece is kept.
+- Each crafting level above the first adds 1 point to every chance.
+
+**Will there be pets?**
+
+Yes. A pet follows its owner, does not fight, and picks up their pieces within 10 m. It is obtained by defeating the sub-boss of Hunting Zone 1 for the first time. It is not in the prototype yet.
+
+_Pending: design of the sub-boss._
+
+**How is food obtained?**
+
+Monsters do not drop it: it is cooked at a station in the city, with ingredients from harmless animals that live in the hunting zones. It is not in the prototype yet.
+
+| Zone | Animal | Ingredient |
+| --- | --- | --- |
+| Hunting Zone 1 | Chicken | Raw chicken |
+| Hunting Zone 1 | Pig | Raw meat |
+
+_Pending: recipes, and what each dish does._
 
 **How many rarity levels will items have?**
 
@@ -225,6 +264,7 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 - Each player travels on their own: some can be in the city while others hunt.
 - The hunting zone has its own portal back to the city.
 - The altar where elements are combined is in the city, next to the path to the portal.
+- The crafting station is in the city too, on the other side of the path. A cooking station will come later.
 - Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
@@ -240,7 +280,7 @@ To open Hunting Zone 2:
 
 _Pending: power threshold, and design of the boss._
 
-_Pending: which services the city will have (shops, characters)._
+_Pending: which other services the city will have (shops, characters)._
 
 **How many hours of content do you want in the first version?**
 
@@ -294,4 +334,5 @@ _Pending_
 - Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
 - Zones: the starting city and one hunting zone
 - Enemies: 4 different small monsters
+- Secondary skills: crafting
 - Bosses: none yet; the first one comes with Hunting Zone 2

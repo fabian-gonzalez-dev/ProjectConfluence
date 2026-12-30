@@ -7,7 +7,6 @@
 #include "MagePlayerState.h"
 #include "MageVisuals.h"
 #include "Net/UnrealNetwork.h"
-#include "TimerManager.h"
 
 AMageLoot::AMageLoot()
 {
@@ -70,12 +69,6 @@ void AMageLoot::BeginPlay()
 	MageVisuals::SetColor(Beam, Color);
 	Light->SetLightColor(Color);
 	RootComponent->SetVisibility(IsForLocalPlayer(), true);
-
-	if (HasAuthority())
-	{
-		FTimerHandle Timer;
-		GetWorldTimerManager().SetTimer(Timer, this, &AMageLoot::TryPickUp, 0.2f, true);
-	}
 }
 
 void AMageLoot::Tick(float DeltaSeconds)
@@ -85,12 +78,17 @@ void AMageLoot::Tick(float DeltaSeconds)
 	Mesh->AddLocalRotation(FRotator(0.0f, 120.0f * DeltaSeconds, 0.0f));
 }
 
-void AMageLoot::TryPickUp()
+void AMageLoot::PickUp()
 {
 	AMagePlayerController* Player = Cast<AMagePlayerController>(GetOwner());
 	const AMageCharacter* Body = Player ? Player->GetPawn<AMageCharacter>() : nullptr;
-	if (!Body || !Body->IsAlive() || FVector::Dist2D(Body->GetActorLocation(), GetActorLocation()) > PickupRange)
+	if (!Body || !Body->IsAlive())
 	{
+		return;
+	}
+	if (FVector::Dist2D(Body->GetActorLocation(), GetActorLocation()) > PickupRange)
+	{
+		Player->ClientWarn(TEXT("Too far away"));
 		return;
 	}
 
@@ -103,6 +101,6 @@ void AMageLoot::TryPickUp()
 	else
 	{
 		// Stays here in case there is room later
-		Player->ClientBagFull();
+		Player->ClientWarn(TEXT("The bag is full"));
 	}
 }

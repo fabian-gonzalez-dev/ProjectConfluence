@@ -32,15 +32,18 @@ namespace
 		float Multiplier;
 		/** Chance that a common monster drops a piece of this rarity */
 		float DropChance;
+		/** Chance of fusing it into the next rarity, at crafting level 1 */
+		float FusionChance;
+		int32 FusionExperience;
 	};
 
 	// In the order of EMageRarity
 	const FRarityInfo Rarities[] = {
-		{ TEXT("Common"), FLinearColor(0.75f, 0.75f, 0.75f), 1.0f, 0.08f },
-		{ TEXT("Uncommon"), FLinearColor(0.08f, 0.6f, 0.08f), 1.5f, 0.03f },
-		{ TEXT("Rare"), FLinearColor(0.05f, 0.25f, 1.0f), 2.0f, 0.01f },
-		{ TEXT("Epic"), FLinearColor(0.45f, 0.06f, 0.85f), 3.0f, 0.0f },
-		{ TEXT("Legendary"), FLinearColor(1.0f, 0.55f, 0.03f), 4.0f, 0.0f },
+		{ TEXT("Common"), FLinearColor(0.75f, 0.75f, 0.75f), 1.0f, 0.20f, 0.9f, 10 },
+		{ TEXT("Uncommon"), FLinearColor(0.08f, 0.6f, 0.08f), 1.5f, 0.10f, 0.7f, 20 },
+		{ TEXT("Rare"), FLinearColor(0.05f, 0.25f, 1.0f), 2.0f, 0.0f, 0.45f, 40 },
+		{ TEXT("Epic"), FLinearColor(0.45f, 0.06f, 0.85f), 3.0f, 0.0f, 0.25f, 80 },
+		{ TEXT("Legendary"), FLinearColor(1.0f, 0.55f, 0.03f), 4.0f, 0.0f, 0.0f, 0 },
 	};
 	static_assert(UE_ARRAY_COUNT(Rarities) == static_cast<int32>(EMageRarity::Count));
 
@@ -96,6 +99,28 @@ EMageRarity MageItems::RollRarity(float Roll, float ChanceMultiplier)
 		}
 	}
 	return EMageRarity::Count;
+}
+
+FMageItem MageItems::GetFused(const FMageItem& Item)
+{
+	FMageItem Fused = Item;
+	if (CanBeFused(Item))
+	{
+		Fused.Rarity = static_cast<EMageRarity>(static_cast<int32>(Item.Rarity) + 1);
+	}
+	return Fused;
+}
+
+float MageItems::GetFusionChance(EMageRarity Rarity, int32 CraftingLevel)
+{
+	// One more point per level
+	const float Chance = Rarities[static_cast<int32>(Rarity)].FusionChance;
+	return Chance > 0.0f ? FMath::Min(Chance + 0.01f * (CraftingLevel - 1), 1.0f) : 0.0f;
+}
+
+int32 MageItems::GetFusionExperience(EMageRarity Rarity)
+{
+	return Rarities[static_cast<int32>(Rarity)].FusionExperience;
 }
 
 FMageItem MageItems::Validate(const FMageItem& Item)

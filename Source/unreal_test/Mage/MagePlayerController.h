@@ -4,8 +4,10 @@
 #include "GameFramework/PlayerController.h"
 #include "MageClasses.h"
 #include "MageItems.h"
+#include "MageTrades.h"
 #include "MagePlayerController.generated.h"
 
+class AMageLoot;
 class UMageSaveGame;
 enum class EMagePanel : uint8;
 
@@ -34,15 +36,31 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerDestroyItem(int32 BagIndex);
 
+	UFUNCTION(Server, Reliable)
+	void ServerPickUp(AMageLoot* Loot);
+
+	/** Main is what the player sees there, so that a late click never spends other pieces. Needs a crafting station nearby */
+	UFUNCTION(Server, Reliable)
+	void ServerFuse(int32 MainIndex, bool bMainWorn, const FMageItem& Main);
+
+	UFUNCTION(Client, Reliable)
+	void ClientFused(bool bWorked, const FMageItem& Main);
+
 	UFUNCTION(Client, Reliable)
 	void ClientItemFound(const FMageItem& Item);
 
 	UFUNCTION(Client, Unreliable)
-	void ClientBagFull();
+	void ClientWarn(const FString& Text);
 
 	/** Testing aid, only for the host and never in the final game. In the console: GiveItem Staff Legendary 10 */
 	UFUNCTION(Exec)
 	void GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level);
+
+	/** Testing aid, never in the final game. Clicks on the name of the closest piece on the ground */
+	UFUNCTION(Exec)
+	void ClickLoot();
+
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	/** Server only. Chosen class, kept here so that it survives a respawn */
 	EMageClass MageClass = EMageClass::Fire;
@@ -67,6 +85,9 @@ protected:
 
 private:
 
+	/** Picks up the piece whose name is at that point of the screen. False if there is none */
+	bool ClickLootAt(const FVector2D& Screen);
+
 	void OnInteract();
 	void OnPanelKey(EMagePanel Panel);
 
@@ -79,7 +100,8 @@ private:
 
 	/** The progress travels with each player, so the server trusts what they bring */
 	UFUNCTION(Server, Reliable)
-	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment);
+	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
+		const TArray<FMageTradeProgress>& Trades);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;

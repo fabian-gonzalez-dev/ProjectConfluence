@@ -4,6 +4,7 @@
 #include "GameFramework/SaveGame.h"
 #include "MageClasses.h"
 #include "MageItems.h"
+#include "MageTrades.h"
 #include "MageSaveGame.generated.h"
 
 /** Progress of a player, kept on their own computer */
@@ -28,4 +29,7 @@ public:
 
 	UPROPERTY()
 	TArray<FMageItem> Equipment;
+
+	UPROPERTY()
+	TArray<FMageTradeProgress> Trades;
 };

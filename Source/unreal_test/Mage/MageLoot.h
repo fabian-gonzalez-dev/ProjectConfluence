@@ -26,6 +26,9 @@ public:
 	/** The host has the pieces of everyone in its world, but must only see its own */
 	bool IsForLocalPlayer() const;
 
+	/** Server only. Its owner clicked on it */
+	void PickUp();
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
@@ -34,7 +37,7 @@ protected:
 	virtual void Tick(float DeltaSeconds) override;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
-	float PickupRange = 130.0f;
+	float PickupRange = 600.0f;
 
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Mesh;
@@ -47,8 +50,6 @@ protected:
 	TObjectPtr<UPointLightComponent> Light;
 
 private:
-
-	void TryPickUp();
 
 	UPROPERTY(Replicated)
 	FMageItem Item;

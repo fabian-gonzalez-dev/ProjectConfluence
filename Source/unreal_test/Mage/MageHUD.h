@@ -5,16 +5,19 @@
 #include "MageHUD.generated.h"
 
 class AMageCharacter;
+class AMageLoot;
 class SMageHud;
 
-/** Windows opened with the buttons on the bottom right. Only one at a time */
+/** Windows on the bottom right. Only one at a time */
 UENUM()
 enum class EMagePanel : uint8
 {
 	None,
 	Inventory,
 	Skills,
-	Character
+	Character,
+	/** Only next to a crafting station */
+	Fusion
 };
 
 /** Creates the screen interface, and draws by itself what is tied to the world or only appears for a moment */
@@ -36,6 +39,20 @@ public:
 	UFUNCTION(Exec)
 	void TogglePanel(EMagePanel NewPanel);
 
+	/** Chooses the piece to be improved at the crafting station, from the bag or from what is worn. Also a console command */
+	UFUNCTION(Exec)
+	void ChoosePiece(int32 Index, bool bWorn);
+
+	/** INDEX_NONE if none was chosen */
+	int32 GetMainIndex() const { return MainIndex; }
+	bool IsMainWorn() const { return bMainWorn; }
+
+	/** Piece on the ground whose name is at that point of the screen, or null */
+	AMageLoot* FindLootAt(const FVector2D& Screen) const;
+
+	/** Center of the name of the piece closest to the player. False if there is none */
+	bool FindClosestLootName(FVector2D& OutScreen) const;
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -49,6 +66,15 @@ private:
 	void DrawAltar(const AMageCharacter* Player);
 	void DrawLootNames();
 	void DrawNotices();
+	void DrawCraftingStation(const AMageCharacter* Player);
+
+	/** Where each name was drawn in the last frame, to know which one is clicked */
+	struct FLootName
+	{
+		TWeakObjectPtr<AMageLoot> Loot;
+		FBox2D Area;
+	};
+	TArray<FLootName> LootNames;
 
 	struct FNotice
 	{
@@ -61,6 +87,9 @@ private:
 	TSharedPtr<SMageHud> Widget;
 
 	EMagePanel Panel = EMagePanel::None;
+
+	int32 MainIndex = INDEX_NONE;
+	bool bMainWorn = false;
 
 	/** Zero until the level is known, to notice when it goes up */
 	int32 LastLevel = 0;

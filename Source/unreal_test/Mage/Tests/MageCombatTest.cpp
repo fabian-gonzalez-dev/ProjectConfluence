@@ -22,6 +22,7 @@
 #include "MageBat.h"
 #include "MageBeetle.h"
 #include "MageCharacter.h"
+#include "MageCraftingStation.h"
 #include "MageEarthAbilities.h"
 #include "MageEffects.h"
 #include "MageFireZone.h"
@@ -865,15 +866,15 @@ bool FMageStatsTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageLootTest, "Mage.Loot", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageLootTest::RunTest(const FString& Parameters)
 {
-	// Rarer means less likely, and common monsters never drop the two best
+	// Rarer means less likely, and common monsters only drop the two worst
 	int32 Found[static_cast<int32>(EMageRarity::Count) + 1] = {};
 	for (int32 Step = 0; Step < 10000; ++Step)
 	{
 		++Found[static_cast<int32>(MageItems::RollRarity((Step + 0.5f) / 10000.0f, 1.0f))];
 	}
-	TestTrue(TEXT("Common 8 %"), FMath::Abs(Found[0] - 800) <= 1);
-	TestTrue(TEXT("Uncommon 3 %"), FMath::Abs(Found[1] - 300) <= 1);
-	TestTrue(TEXT("Rare 1 %"), FMath::Abs(Found[2] - 100) <= 1);
+	TestTrue(TEXT("Common 20 %"), FMath::Abs(Found[0] - 2000) <= 1);
+	TestTrue(TEXT("Uncommon 10 %"), FMath::Abs(Found[1] - 1000) <= 1);
+	TestEqual(TEXT("No rare"), Found[2], 0);
 	TestEqual(TEXT("No epic"), Found[3], 0);
 	TestEqual(TEXT("No legendary"), Found[4], 0);
 
@@ -895,21 +896,27 @@ bool FMageLootTest::RunTest(const FString& Parameters)
 	Item.Slot = EMageItemSlot::Boots;
 	Item.Rarity = EMageRarity::Rare;
 	Item.Level = 3;
-	AMageLoot::Drop(Players[0], Item, FVector(300.0f, 0.0f, 0.0f));
-	Test.Advance(0.5f);
+	AMageLoot* Loot = AMageLoot::Drop(Players[0], Item, FVector(1000.0f, 0.0f, 0.0f));
+	auto Click = [&](int32 Index) { Players[Index]->ServerPickUp_Implementation(Loot); Test.Advance(0.1f); };
+	Mages[1]->SetActorLocation(FVector(1000.0f, 100.0f, 0.0f));
+	Click(1);
 	TestEqual(TEXT("Nobody takes what belongs to another"), Test.Count<AMageLoot>(), 1);
-	Mages[0]->SetActorLocation(FVector(300.0f, 100.0f, 0.0f));
+	Click(0);
+	TestEqual(TEXT("Not from far away"), Test.Count<AMageLoot>(), 1);
+	Mages[0]->SetActorLocation(FVector(1000.0f, 0.0f, 0.0f));
 	Test.Advance(0.5f);
-	TestEqual(TEXT("Picked up by walking near"), Test.Count<AMageLoot>(), 0);
+	TestEqual(TEXT("Not by walking over it"), Test.Count<AMageLoot>(), 1);
+	Click(0);
+	TestEqual(TEXT("Picked up with a click"), Test.Count<AMageLoot>(), 0);
 	TestTrue(TEXT("In the bag of its owner"), States[0]->GetBag()[0] == Item);
 	TestTrue(TEXT("And not in the other one"), States[1]->GetBag()[0].IsEmpty());
 
 	while (States[0]->AddItem(Item)) {}
-	AMageLoot::Drop(Players[0], Item, FVector(300.0f, 0.0f, 0.0f));
-	Test.Advance(0.5f);
+	Loot = AMageLoot::Drop(Players[0], Item, FVector(1000.0f, 0.0f, 0.0f));
+	Click(0);
 	TestEqual(TEXT("Stays on the ground if the bag is full"), Test.Count<AMageLoot>(), 1);
 	States[0]->DestroyItem(7);
-	Test.Advance(0.5f);
+	Click(0);
 	TestEqual(TEXT("Until there is room"), Test.Count<AMageLoot>(), 0);
 
 	// Monsters: each player rolls separately
@@ -920,17 +927,90 @@ bool FMageLootTest::RunTest(const FString& Parameters)
 		MageCombat::ApplyDamage(nullptr, Slime, 1000.0f);
 	}
 	int32 Drops[2] = {};
-	for (const AMageLoot* Loot : TActorRange<AMageLoot>(Test.World))
+	for (const AMageLoot* Drop : TActorRange<AMageLoot>(Test.World))
 	{
-		++Drops[Loot->GetOwner() == Players[1]];
-		TestTrue(TEXT("At most rare"), Loot->GetItem().Rarity <= EMageRarity::Rare);
-		TestEqual(TEXT("Not above the level of the zone"), Loot->GetItem().Level, 1);
+		++Drops[Drop->GetOwner() == Players[1]];
+		TestTrue(TEXT("At most uncommon"), Drop->GetItem().Rarity <= EMageRarity::Uncommon);
+		TestEqual(TEXT("Not above the level of the zone"), Drop->GetItem().Level, 1);
 	}
-	// 48 expected for each. The margin makes a failure by chance practically impossible
+	// 120 expected for each. The margin makes a failure by chance practically impossible
 	for (const int32 Each : Drops)
 	{
-		TestTrue(FString::Printf(TEXT("About 12 %% of the monsters drop something (%d of 400)"), Each), Each > 12 && Each < 95);
+		TestTrue(FString::Printf(TEXT("About 30 %% of the monsters drop something (%d of 400)"), Each), Each > 70 && Each < 175);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageFusionTest, "Mage.Fusion", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageFusionTest::RunTest(const FString& Parameters)
+{
+	// The rarer, the harder, and crafting levels help
+	for (int32 Rarity = 0; Rarity < 3; ++Rarity)
+	{
+		TestTrue(TEXT("Rarer is harder"), MageItems::GetFusionChance(static_cast<EMageRarity>(Rarity), 1) > MageItems::GetFusionChance(static_cast<EMageRarity>(Rarity + 1), 1));
+	}
+	TestTrue(TEXT("Levels help"), FMath::IsNearlyEqual(MageItems::GetFusionChance(EMageRarity::Epic, 11), 0.35f, 0.001f));
+	TestEqual(TEXT("Never above 100 %"), MageItems::GetFusionChance(EMageRarity::Common, 20), 1.0f);
+
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+
+	auto Make = [](EMageItemSlot Slot, EMageRarity Rarity, int32 Level) { FMageItem Item; Item.Slot = Slot; Item.Rarity = Rarity; Item.Level = Level; return Item; };
+	auto CountPieces = [State] { int32 Total = 0; for (const FMageItem& Item : State->GetBag()) { Total += !Item.IsEmpty(); } return Total; };
+	const FMageItem Main = Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 5);
+	State->AddItem(Main);
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 9));
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
+	State->AddItem(Make(EMageItemSlot::ManaRing, EMageRarity::Uncommon, 1));
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Common, 1));
+	TestFalse(TEXT("Other pieces and rarities do not count"), State->Fuse(0, false, 0.0f).IsSet());
+	TestEqual(TEXT("And nothing is spent"), CountPieces(), 5);
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 2));
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 3));
+
+	// The server checks the station and that the piece is the one the player saw
+	Player->ServerFuse_Implementation(0, false, Main);
+	TestEqual(TEXT("Only next to a station"), CountPieces(), 7);
+	Test.World->SpawnActor<AMageCraftingStation>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->ServerFuse_Implementation(1, false, Main);
+	TestEqual(TEXT("Only the piece that was seen"), CountPieces(), 7);
+
+	TOptional<bool> Worked = State->Fuse(0, false, 0.71f);
+	TestTrue(TEXT("Fails above 70 %"), Worked.IsSet() && !*Worked);
+	TestTrue(TEXT("The main piece is kept"), State->GetBag()[0] == Main);
+	TestEqual(TEXT("Only one material is lost"), CountPieces(), 6);
+	TestEqual(TEXT("The highest level is spent last"), State->GetBag()[1].Level, 9);
+	TestEqual(TEXT("Failing also teaches"), State->GetTrade(EMageTrade::Crafting).Experience, 20);
+
+	// A worn one improves in place, and its effect is noticed
+	State->Equip(0);
+	const float LifeBefore = Mage->GetAttributes()->GetMaxHealth();
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
+	State->AddItem(Make(EMageItemSlot::LifeRing, EMageRarity::Uncommon, 1));
+	Worked = State->Fuse(static_cast<int32>(EMageItemSlot::LifeRing), true, 0.69f);
+	TestTrue(TEXT("Works below 70 %"), Worked.IsSet() && *Worked);
+	const FMageItem& Ring = State->GetEquipment()[static_cast<int32>(EMageItemSlot::LifeRing)];
+	TestTrue(TEXT("One rarity better, same level"), Ring == Make(EMageItemSlot::LifeRing, EMageRarity::Rare, 5));
+	TestTrue(TEXT("More life"), Mage->GetAttributes()->GetMaxHealth() > LifeBefore);
+	TestEqual(TEXT("Only what is not a material is left"), CountPieces(), 4);
+
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		State->AddItem(Make(EMageItemSlot::Hat, EMageRarity::Legendary, 1));
+	}
+	TestFalse(TEXT("Nothing above legendary"), State->Fuse(0, false, 0.0f).IsSet() && State->GetBag()[0].Rarity == EMageRarity::Legendary);
+	TestFalse(TEXT("Index out of range"), State->Fuse(99, true, 0.0f).IsSet());
+
+	FMageTradeProgress Progress;
+	Progress.Add(50 + 100 + 30);
+	TestTrue(TEXT("Level 3"), Progress.Level == 3 && Progress.Experience == 30);
+	Progress.Add(1000000);
+	TestTrue(TEXT("Up to the highest level"), Progress.Level == FMageTradeProgress::MaxLevel && Progress.Experience == 0);
 	return true;
 }
 

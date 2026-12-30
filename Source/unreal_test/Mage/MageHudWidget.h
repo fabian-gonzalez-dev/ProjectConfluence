@@ -34,10 +34,16 @@ private:
 	TSharedRef<SWidget> MakeButton(const FText& Label, const FText& Key, EMagePanel Panel);
 	TSharedRef<SWidget> MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content);
 	TSharedRef<SWidget> MakeInventory();
+	TSharedRef<SWidget> MakeFusion();
+	/** Pieces worn and bag. Used in two windows */
+	TSharedRef<SWidget> MakeItems();
 	/** Space of the bag, or of the equipment if Slot is valid */
 	TSharedRef<SWidget> MakeCell(int32 Index, bool bEquipment);
 	FMageItem GetItem(int32 Index, bool bEquipment) const;
 	FReply OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment);
+	bool IsFusing() const;
+	bool CanFuse() const;
+	FText DescribeFusion() const;
 	/** About the piece under the cursor */
 	FText DescribeHoveredItem() const;
 	TSharedRef<SWidget> MakeSkills();
@@ -66,6 +72,7 @@ private:
 	FSlateRoundedBoxBrush Circle = FSlateRoundedBoxBrush(FLinearColor::White, 60.0f);
 	FSlateRoundedBoxBrush Ring = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 64.0f, FLinearColor(0.35f, 0.3f, 0.2f), 3.0f);
 	FSlateRoundedBoxBrush SlotFrame = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f, 0.85f), 10.0f, FLinearColor(0.35f, 0.3f, 0.2f), 2.0f);
+	FSlateRoundedBoxBrush MainFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 10.0f, FLinearColor(1.0f, 0.8f, 0.1f), 4.0f);
 	FSlateRoundedBoxBrush SlotFill = FSlateRoundedBoxBrush(FLinearColor::White, 8.0f);
 	FSlateRoundedBoxBrush BarFill = FSlateRoundedBoxBrush(FLinearColor::White, 4.0f);
 	FSlateRoundedBoxBrush PanelFrame = FSlateRoundedBoxBrush(FLinearColor(0.015f, 0.015f, 0.025f, 0.94f), 12.0f, FLinearColor(0.35f, 0.3f, 0.2f), 2.0f);

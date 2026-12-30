@@ -148,6 +148,7 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Inventory", "Inventory"), EMagePanel::Inventory, MakeInventory()) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Skills", "Skills"), EMagePanel::Skills, MakeSkills()) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Character", "Character"), EMagePanel::Character, MakeCharacter()) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Fusion", "Fusion"), EMagePanel::Fusion, MakeFusion()) ]
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 			[
@@ -319,7 +320,7 @@ TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, co
 	];
 }
 
-TSharedRef<SWidget> SMageHud::MakeInventory()
+TSharedRef<SWidget> SMageHud::MakeItems()
 {
 	const TSharedRef<SUniformGridPanel> Worn = SNew(SUniformGridPanel).SlotPadding(FMargin(3.0f));
 	for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
@@ -342,20 +343,90 @@ TSharedRef<SWidget> SMageHud::MakeInventory()
 	}
 
 	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[ Worn ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 6.0f)[ SNew(STextBlock).Font(Font(13)).Text(LOCTEXT("Bag", "Bag")) ]
+		+ SVerticalBox::Slot().AutoHeight()[ Bag ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeInventory()
+{
+	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)
 		[
 			SNew(STextBlock).Font(Font(13))
 			.Text_Lambda([this] { return FText::Format(LOCTEXT("Power", "Power: {0}"), GetState() ? GetState()->GetPower() : 0); })
 		]
-		+ SVerticalBox::Slot().AutoHeight()[ Worn ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 6.0f)[ SNew(STextBlock).Font(Font(13)).Text(LOCTEXT("Bag", "Bag")) ]
-		+ SVerticalBox::Slot().AutoHeight()[ Bag ]
+		+ SVerticalBox::Slot().AutoHeight()[ MakeItems() ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
 		[
 			// Always of the same height, so that the window does not move
 			SNew(SBox).HeightOverride(66.0f)
 			[ SNew(STextBlock).Font(Font(12, false)).Text_Lambda([this] { return DescribeHoveredItem(); }) ]
 		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeFusion()
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)
+		[
+			SNew(STextBlock).Font(Font(13))
+			.Text_Lambda([this] { return FText::Format(LOCTEXT("CraftingLevel", "Crafting level: {0}"), GetState() ? GetState()->GetTrade(EMageTrade::Crafting).Level : 1); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()[ MakeItems() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 8.0f)
+		[
+			SNew(SBox).HeightOverride(126.0f)
+			[ SNew(STextBlock).Font(Font(12, false)).Text_Lambda([this] { return DescribeFusion(); }) ]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SBox).HeightOverride(44.0f)
+			[
+				SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.IsEnabled_Lambda([this] { return CanFuse(); })
+				.OnClicked_Lambda([this]
+				{
+					AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
+					if (Player && CanFuse())
+					{
+						Player->ServerFuse(HUD->GetMainIndex(), HUD->IsMainWorn(), GetItem(HUD->GetMainIndex(), HUD->IsMainWorn()));
+					}
+					return FReply::Handled();
+				})
+				[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Fuse", "Fuse")) ]
+			]
+		];
+}
+
+bool SMageHud::IsFusing() const
+{
+	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Fusion;
+}
+
+bool SMageHud::CanFuse() const
+{
+	return HUD.IsValid() && GetState() && GetState()->FindFusionMaterials(HUD->GetMainIndex(), HUD->IsMainWorn()).Num() >= MageItems::FusionMaterials;
+}
+
+FText SMageHud::DescribeFusion() const
+{
+	const FMageItem Main = HUD.IsValid() ? GetItem(HUD->GetMainIndex(), HUD->IsMainWorn()) : FMageItem();
+	if (Main.IsEmpty())
+	{
+		return LOCTEXT("FusionHelp", "Click on the piece you want to improve.\nIt takes 3 more of the same kind and\nrarity from your bag.");
+	}
+	if (!MageItems::CanBeFused(Main))
+	{
+		return FText::FromString(MageItems::GetName(Main) + TEXT("\nIt already has the best rarity"));
+	}
+
+	const FMageItem Fused = MageItems::GetFused(Main);
+	const int32 Materials = GetState()->FindFusionMaterials(HUD->GetMainIndex(), HUD->IsMainWorn()).Num();
+	return FText::FromString(FString::Printf(TEXT("%s  >  %s\nNow:  %s\nAfter:  %s\nMaterials in the bag: %d of %d\nChance: %.0f %%\nIf it fails, only one material is lost"),
+		*MageItems::GetName(Main), *MageItems::GetName(Fused), *MageItems::DescribeValue(Main), *MageItems::DescribeValue(Fused),
+		FMath::Min(Materials, MageItems::FusionMaterials), MageItems::FusionMaterials,
+		MageItems::GetFusionChance(Main.Rarity, GetState()->GetTrade(EMageTrade::Crafting).Level) * 100.0f));
 }
 
 TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, bool bEquipment)
@@ -378,6 +449,11 @@ TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, bool bEquipment)
 					return Item.IsEmpty() ? FLinearColor::Transparent : MageItems::GetColor(Item.Rarity) * 0.6f;
 				})
 			]
+			+ SOverlay::Slot()
+			[
+				SNew(SImage).Image(&MainFrame)
+				.Visibility_Lambda([this, Index, bEquipment] { return IsFusing() && HUD->GetMainIndex() == Index && HUD->IsMainWorn() == bEquipment ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(STextBlock).Font(Font(9)).Justification(ETextJustify::Center).AutoWrapText(true)
@@ -398,13 +474,18 @@ TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, bool bEquipment)
 FMageItem SMageHud::GetItem(int32 Index, bool bEquipment) const
 {
 	const AMagePlayerState* State = GetState();
-	return State ? (bEquipment ? State->GetEquipment() : State->GetBag())[Index] : FMageItem();
+	const TArray<FMageItem>* From = !State ? nullptr : bEquipment ? &State->GetEquipment() : &State->GetBag();
+	return From && From->IsValidIndex(Index) ? (*From)[Index] : FMageItem();
 }
 
 FReply SMageHud::OnCellClicked(const FPointerEvent& Event, int32 Index, bool bEquipment)
 {
 	AMagePlayerController* Player = HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
-	if (Player && Event.GetEffectingButton() == EKeys::LeftMouseButton)
+	if (IsFusing())
+	{
+		HUD->ChoosePiece(Index, bEquipment);
+	}
+	else if (Player && Event.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		if (bEquipment)
 		{
@@ -467,6 +548,20 @@ TSharedRef<SWidget> SMageHud::MakeSkills()
 			]
 		];
 	}
+
+	List->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 8.0f)
+	[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Trades", "Secondary skills")) ];
+	List->AddSlot().AutoHeight()
+	[
+		SNew(STextBlock).Font(Font(13))
+		.Text_Lambda([this]
+		{
+			const FMageTradeProgress Crafting = GetState() ? GetState()->GetTrade(EMageTrade::Crafting) : FMageTradeProgress();
+			return Crafting.Level >= FMageTradeProgress::MaxLevel ? FText::Format(LOCTEXT("CraftingDone", "Crafting:  level {0}"), Crafting.Level)
+				: FText::Format(LOCTEXT("CraftingValues", "Crafting:  level {0}   ({1} / {2} XP)"), Crafting.Level, Crafting.Experience,
+					FMageTradeProgress::GetExperienceToNextLevel(Crafting.Level));
+		})
+	];
 	return List;
 }
 

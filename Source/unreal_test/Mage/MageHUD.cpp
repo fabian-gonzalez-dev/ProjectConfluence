@@ -6,6 +6,7 @@
 #include "MageAltar.h"
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
+#include "MageCraftingStation.h"
 #include "MageHudWidget.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
@@ -37,12 +38,20 @@ void AMageHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AMageHUD::TogglePanel(EMagePanel NewPanel)
 {
 	Panel = Panel == NewPanel ? EMagePanel::None : NewPanel;
+	MainIndex = INDEX_NONE;
+}
+
+void AMageHUD::ChoosePiece(int32 Index, bool bWorn)
+{
+	MainIndex = Index;
+	bMainWorn = bWorn;
 }
 
 void AMageHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
+	LootNames.Reset();
 	const AMageCharacter* Player = Cast<AMageCharacter>(GetOwningPawn());
 
 	// Everyone else has a bar above their head
@@ -84,6 +93,7 @@ void AMageHUD::DrawHUD()
 	DrawNotices();
 	DrawLevelUp(Player);
 	DrawAltar(Player);
+	DrawCraftingStation(Player);
 }
 
 void AMageHUD::DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale)
@@ -112,17 +122,76 @@ void AMageHUD::DrawNotices()
 
 void AMageHUD::DrawLootNames()
 {
-	for (const AMageLoot* Loot : TActorRange<AMageLoot>(GetWorld()))
+	FVector2D Mouse(-1.0, -1.0);
+	GetOwningPlayerController()->GetMousePosition(Mouse.X, Mouse.Y);
+
+	for (AMageLoot* Loot : TActorRange<AMageLoot>(GetWorld()))
 	{
 		const FVector Screen = Project(Loot->GetActorLocation());
-		if (Loot->IsForLocalPlayer() && Screen.Z > 0.0f)
+		if (!Loot->IsForLocalPlayer() || Screen.Z <= 0.0f)
 		{
-			const FString Name = MageItems::GetSlotName(Loot->GetItem().Slot);
-			float Width, Height;
-			GetTextSize(Name, Width, Height);
-			DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), Screen.X - Width * 0.5f - 4.0f, Screen.Y + 10.0f, Width + 8.0f, Height + 2.0f);
-			DrawText(Name, MageItems::GetColor(Loot->GetItem().Rarity), Screen.X - Width * 0.5f, Screen.Y + 11.0f);
+			continue;
 		}
+
+		const FString Name = MageItems::GetSlotName(Loot->GetItem().Slot);
+		float Width, Height;
+		GetTextSize(Name, Width, Height, nullptr, 1.2f);
+		const FVector2D Size(Width + 16.0f, Height + 8.0f);
+		FVector2D Corner(Screen.X - Size.X * 0.5f, Screen.Y + 10.0f);
+
+		// Below the others, so that every name can be clicked
+		for (int32 Index = 0; Index < LootNames.Num(); ++Index)
+		{
+			if (LootNames[Index].Area.Intersect(FBox2D(Corner, Corner + Size)))
+			{
+				Corner.Y = LootNames[Index].Area.Max.Y + 2.0f;
+				Index = -1;
+			}
+		}
+
+		const FBox2D Area(Corner, Corner + Size);
+		LootNames.Add({ Loot, Area });
+		const FLinearColor Color = MageItems::GetColor(Loot->GetItem().Rarity);
+		DrawRect(Area.IsInside(Mouse) ? FLinearColor(0.25f, 0.25f, 0.3f, 0.9f) : FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), Corner.X, Corner.Y, Size.X, Size.Y);
+		DrawText(Name, Color, Corner.X + 8.0f, Corner.Y + 4.0f, nullptr, 1.2f);
+	}
+}
+
+AMageLoot* AMageHUD::FindLootAt(const FVector2D& Screen) const
+{
+	const FLootName* Name = LootNames.FindByPredicate([&Screen](const FLootName& Each) { return Each.Area.IsInside(Screen); });
+	return Name ? Name->Loot.Get() : nullptr;
+}
+
+bool AMageHUD::FindClosestLootName(FVector2D& OutScreen) const
+{
+	double Closest = TNumericLimits<double>::Max();
+	for (const FLootName& Name : LootNames)
+	{
+		const double Distance = Name.Loot.IsValid() && GetOwningPawn() ? Name.Loot->GetDistanceTo(GetOwningPawn()) : Closest;
+		if (Distance < Closest)
+		{
+			Closest = Distance;
+			OutScreen = Name.Area.GetCenter();
+		}
+	}
+	return Closest < TNumericLimits<double>::Max();
+}
+
+void AMageHUD::DrawCraftingStation(const AMageCharacter* Player)
+{
+	if (!AMageCraftingStation::IsNear(Player))
+	{
+		// It closes by walking away
+		if (Panel == EMagePanel::Fusion)
+		{
+			Panel = EMagePanel::None;
+		}
+		return;
+	}
+	if (Panel != EMagePanel::Fusion)
+	{
+		DrawCentered(TEXT("Crafting Station   -   press F"), FLinearColor::Yellow, 0.14f, 1.4f);
 	}
 }
 

@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerState.h"
 #include "MageClasses.h"
 #include "MageItems.h"
+#include "MageTrades.h"
 #include "MagePlayerState.generated.h"
 
 /** Level, experience and equipment. Kept here because it survives a respawn and every player can see it */
@@ -28,7 +29,7 @@ public:
 
 	/** Server only. Puts back what the player had saved on their computer */
 	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
-		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {});
+		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {});
 
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
@@ -49,7 +50,17 @@ public:
 	/** Sum of all the pieces worn. The way into the next zones will depend on it */
 	int32 GetPower() const;
 
+	/** Indexed by EMageTrade */
+	const TArray<FMageTradeProgress>& GetTrades() const { return Trades; }
+	const FMageTradeProgress& GetTrade(EMageTrade Trade) const { return Trades[static_cast<int32>(Trade)]; }
+
+	/** Pieces of the bag that can be spent to improve another: same kind and rarity, the lowest levels first */
+	TArray<int32> FindFusionMaterials(int32 MainIndex, bool bMainWorn) const;
+
 	// Server only
+	/** Roll goes from 0 to 1. Returns whether it worked, or nothing if it could not be tried. The main piece is never lost */
+	TOptional<bool> Fuse(int32 MainIndex, bool bMainWorn, float Roll);
+
 	/** False if the bag is full */
 	bool AddItem(const FMageItem& Item);
 	/** What was worn takes its place in the bag */
@@ -69,6 +80,9 @@ private:
 
 	UPROPERTY(Replicated)
 	TArray<FMageItem> Equipment;
+
+	UPROPERTY(Replicated)
+	TArray<FMageTradeProgress> Trades;
 
 	UPROPERTY(Replicated, VisibleAnywhere, Category="Mage")
 	int32 MageLevel = 1;

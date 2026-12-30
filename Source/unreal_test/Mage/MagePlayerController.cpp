@@ -2,7 +2,9 @@
 #include "Components/InputComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "MageCharacter.h"
+#include "MageCraftingStation.h"
 #include "MageHUD.h"
+#include "MageLoot.h"
 #include "MagePlayerState.h"
 #include "MageSaveGame.h"
 #include "Misc/CommandLine.h"
@@ -62,7 +64,12 @@ void AMagePlayerController::SetupInputComponent()
 
 void AMagePlayerController::OnInteract()
 {
-	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
+	AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (Body && AMageCraftingStation::IsNear(Body))
+	{
+		OnPanelKey(EMagePanel::Fusion);
+	}
+	else if (Body)
 	{
 		Body->UseAltar();
 	}
@@ -93,11 +100,11 @@ void AMagePlayerController::LoadProgress()
 	{
 		Progress = NewObject<UMageSaveGame>(this);
 	}
-	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment);
+	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades);
 }
 
 void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
-	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment)
+	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!State || State->IsRestored())
@@ -105,7 +112,7 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass, Bag, Equipment);
+	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades);
 	MageClass = State->GetMageClass();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
@@ -119,7 +126,7 @@ void AMagePlayerController::SaveProgress()
 	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!Progress || !State || !State->IsRestored()
 		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
-			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment()))
+			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Trades == State->GetTrades()))
 	{
 		return;
 	}
@@ -129,6 +136,7 @@ void AMagePlayerController::SaveProgress()
 	Progress->MageClass = State->GetMageClass();
 	Progress->Bag = State->GetBag();
 	Progress->Equipment = State->GetEquipment();
+	Progress->Trades = State->GetTrades();
 	UGameplayStatics::SaveGameToSlot(Progress, GetSaveSlot(), 0);
 }
 
@@ -156,6 +164,79 @@ void AMagePlayerController::ServerDestroyItem_Implementation(int32 BagIndex)
 	}
 }
 
+bool AMagePlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	// Before anything else, so that clicking on a name does not also cast
+	float X, Y;
+	if (Params.Key == EKeys::LeftMouseButton && (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
+		&& GetMousePosition(X, Y) && ClickLootAt(FVector2D(X, Y)))
+	{
+		return true;
+	}
+	return Super::InputKey(Params);
+}
+
+bool AMagePlayerController::ClickLootAt(const FVector2D& Screen)
+{
+	const AMageHUD* HUD = GetHUD<AMageHUD>();
+	AMageLoot* Loot = HUD ? HUD->FindLootAt(Screen) : nullptr;
+	if (Loot)
+	{
+		ServerPickUp(Loot);
+	}
+	return Loot != nullptr;
+}
+
+void AMagePlayerController::ClickLoot()
+{
+#if !UE_BUILD_SHIPPING
+	FVector2D Screen;
+	const AMageHUD* HUD = GetHUD<AMageHUD>();
+	if (HUD && HUD->FindClosestLootName(Screen))
+	{
+		ClickLootAt(Screen);
+	}
+#endif
+}
+
+void AMagePlayerController::ServerPickUp_Implementation(AMageLoot* Loot)
+{
+	// It may have disappeared while the click was on its way
+	if (Loot && Loot->GetOwner() == this)
+	{
+		Loot->PickUp();
+	}
+}
+
+void AMagePlayerController::ServerFuse_Implementation(int32 MainIndex, bool bMainWorn, const FMageItem& Main)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	const AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (!State || !Body || !Body->IsAlive() || !AMageCraftingStation::IsNear(Body))
+	{
+		return;
+	}
+
+	const TArray<FMageItem>& From = bMainWorn ? State->GetEquipment() : State->GetBag();
+	if (!From.IsValidIndex(MainIndex) || !(From[MainIndex] == Main))
+	{
+		return;
+	}
+	if (const TOptional<bool> Worked = State->Fuse(MainIndex, bMainWorn, FMath::FRand()))
+	{
+		ClientFused(*Worked, *Worked ? MageItems::GetFused(Main) : Main);
+	}
+}
+
+void AMagePlayerController::ClientFused_Implementation(bool bWorked, const FMageItem& Main)
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		HUD->ShowNotice(bWorked ? TEXT("Fusion succeeded: ") + MageItems::GetName(Main) : FString(TEXT("The fusion failed")),
+			bWorked ? MageItems::GetColor(Main.Rarity) : FLinearColor(1.0f, 0.4f, 0.2f));
+	}
+}
+
 void AMagePlayerController::ClientItemFound_Implementation(const FMageItem& Item)
 {
 	if (AMageHUD* HUD = GetHUD<AMageHUD>())
@@ -164,11 +245,11 @@ void AMagePlayerController::ClientItemFound_Implementation(const FMageItem& Item
 	}
 }
 
-void AMagePlayerController::ClientBagFull_Implementation()
+void AMagePlayerController::ClientWarn_Implementation(const FString& Text)
 {
 	if (AMageHUD* HUD = GetHUD<AMageHUD>())
 	{
-		HUD->ShowNotice(TEXT("The bag is full"), FLinearColor(1.0f, 0.4f, 0.2f));
+		HUD->ShowNotice(Text, FLinearColor(1.0f, 0.4f, 0.2f));
 	}
 }
 

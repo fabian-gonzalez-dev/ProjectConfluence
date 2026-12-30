@@ -72,8 +72,26 @@ namespace MageItems
 
 	int32 GetPower(const FMageItem& Item);
 
-	/** Roll goes from 0 to 1. Returns Count when nothing falls. Epic and legendary are not for common monsters */
+	/** Roll goes from 0 to 1. Returns Count when nothing falls. From rare up they are only obtained by fusing */
 	EMageRarity RollRarity(float Roll, float ChanceMultiplier);
+
+	/** Pieces spent in a fusion, besides the main one */
+	constexpr int32 FusionMaterials = 3;
+
+	/** Lost out of them when it fails */
+	constexpr int32 FusionLoss = 1;
+
+	/** The best rarity cannot be improved */
+	inline bool CanBeFused(const FMageItem& Item) { return !Item.IsEmpty() && Item.Rarity < EMageRarity::Legendary; }
+
+	/** The same piece, one rarity better */
+	FMageItem GetFused(const FMageItem& Item);
+
+	/** From 0 to 1, of improving a piece of this rarity */
+	float GetFusionChance(EMageRarity Rarity, int32 CraftingLevel);
+
+	/** Crafting experience of trying it, whether it works or not */
+	int32 GetFusionExperience(EMageRarity Rarity);
 
 	/** Empty if it could not exist, e.g. from a modified file */
 	FMageItem Validate(const FMageItem& Item);
