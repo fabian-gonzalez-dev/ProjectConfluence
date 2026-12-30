@@ -17,6 +17,9 @@ public:
 
 	AMageEnemy();
 
+	/** Players of this level or higher learn nothing from it. Set by the hunting zone */
+	int32 MaxPlayerLevel = MAX_int32;
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -45,6 +48,13 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float AttackInterval = 1.0f;
+
+	/** For each player that is near when it dies, in full: it is not divided */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	int32 ExperienceReward = 10;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float ExperienceRange = 3000.0f;
 
 	/** Players farther than this are ignored */
 	UPROPERTY(EditDefaultsOnly, Category="Mage")

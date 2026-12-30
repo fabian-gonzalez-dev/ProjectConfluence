@@ -14,8 +14,11 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "MageAltar.h"
+#include "MageAttributeSet.h"
 #include "MageGameMode.h"
 #include "MagePlayerController.h"
+#include "MagePlayerState.h"
 #include "MageTags.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
@@ -50,12 +53,61 @@ AMageCharacter::AMageCharacter()
 	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 }
 
+void AMageCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	if (GetWorld() && GetWorld()->IsGameWorld())
+	{
+		RefreshStats(true);
+	}
+}
+
 void AMageCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 
 	const AMagePlayerController* Player = Cast<AMagePlayerController>(NewController);
 	SetMageClass(Player ? Player->MageClass : MageClass);
+	RefreshStats(true);
+}
+
+int32 AMageCharacter::GetMageLevel() const
+{
+	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	return State ? State->GetMageLevel() : 1;
+}
+
+void AMageCharacter::RefreshStats(bool bFill)
+{
+	if (!HasAuthority() || !IsAlive())
+	{
+		return;
+	}
+
+	const int32 LevelsGained = GetMageLevel() - 1;
+	auto Apply = [&](const FGameplayAttribute& Max, const FGameplayAttribute& Current, float NewMax)
+	{
+		const float Gained = NewMax - AbilitySystem->GetNumericAttributeBase(Max);
+		const float Value = AbilitySystem->GetNumericAttributeBase(Current);
+		AbilitySystem->SetNumericAttributeBase(Max, NewMax);
+		AbilitySystem->SetNumericAttributeBase(Current, bFill ? NewMax : FMath::Min(Value + FMath::Max(Gained, 0.0f), NewMax));
+	};
+	Apply(UMageAttributeSet::GetMaxHealthAttribute(), UMageAttributeSet::GetHealthAttribute(), InitialHealth + HealthPerLevel * LevelsGained);
+	Apply(UMageAttributeSet::GetMaxManaAttribute(), UMageAttributeSet::GetManaAttribute(), InitialMana + ManaPerLevel * LevelsGained);
+}
+
+void AMageCharacter::RegenerateMana(float DeltaSeconds)
+{
+	// In steps, so that it is not sent over the network every frame
+	constexpr float Step = 0.25f;
+	PendingManaTime += DeltaSeconds;
+	if (PendingManaTime >= Step)
+	{
+		const float Mana = AbilitySystem->GetNumericAttributeBase(UMageAttributeSet::GetManaAttribute());
+		AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetManaAttribute(), Mana + ManaPerSecond * PendingManaTime);
+		PendingManaTime = 0.0f;
+	}
 }
 
 void AMageCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -93,15 +145,41 @@ void AMageCharacter::OnSelectClass(EMageClass NewClass)
 
 void AMageCharacter::ServerSelectClass_Implementation(EMageClass NewClass)
 {
-	if (!IsAlive())
+	// The combined classes can only be reached at the altar
+	if (IsAlive() && NewClass < EMageClass::Ice)
 	{
-		return;
+		ChooseClass(NewClass);
 	}
+}
 
+void AMageCharacter::ChooseClass(EMageClass NewClass)
+{
 	SetMageClass(NewClass);
 	if (AMagePlayerController* Player = Cast<AMagePlayerController>(Controller))
 	{
 		Player->MageClass = NewClass;
+	}
+	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		State->SetMageClass(NewClass);
+	}
+}
+
+void AMageCharacter::ServerUseAltar_Implementation()
+{
+	const AMageAltar* Altar = AMageAltar::FindNear(this);
+	if (!Altar || !IsAlive() || GetMageLevel() < Altar->RequiredLevel)
+	{
+		return;
+	}
+
+	for (const FMageCombination& Combination : MageClasses::GetCombinations())
+	{
+		if (Combination.IsAvailable() && Combination.Includes(MageClass))
+		{
+			ChooseClass(Combination.Result);
+			return;
+		}
 	}
 }
 
@@ -112,6 +190,11 @@ void AMageCharacter::Tick(float DeltaSeconds)
 	if (const AMagePlayerController* Player = Cast<AMagePlayerController>(Controller); Player && Player->IsLocalController())
 	{
 		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, Player->GetCameraDistance(), DeltaSeconds, 10.0f);
+	}
+
+	if (HasAuthority() && IsAlive())
+	{
+		RegenerateMana(DeltaSeconds);
 	}
 
 	// Blinks while nothing can hurt it

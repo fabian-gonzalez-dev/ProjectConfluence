@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MagePlayerState.h"
 #include "MageVisuals.h"
 
 AMageEnemy::AMageEnemy()
@@ -84,6 +85,15 @@ AMageCharacter* AMageEnemy::FindNearestPlayer() const
 
 void AMageEnemy::OnDied()
 {
+	for (const AMageCharacter* Player : TActorRange<AMageCharacter>(GetWorld()))
+	{
+		AMagePlayerState* State = Player->GetPlayerState<AMagePlayerState>();
+		if (State && Player->IsAlive() && FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) <= ExperienceRange)
+		{
+			State->AddExperience(ExperienceReward, MaxPlayerLevel);
+		}
+	}
+
 	// Not destroyed right away, so that clients receive the death
 	SetLifeSpan(1.0f);
 }

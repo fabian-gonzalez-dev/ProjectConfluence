@@ -10,6 +10,7 @@ AMageBat::AMageBat()
 	InitialHealth = 20.0f;
 	InitialMoveSpeed = 380.0f;
 	AttackDamage = 5.0f;
+	ExperienceReward = 4;
 	Color = FLinearColor(0.12f, 0.05f, 0.2f);
 
 	GetCapsuleComponent()->InitCapsuleSize(35.0f, 50.0f);

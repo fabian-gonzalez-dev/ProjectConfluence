@@ -4,6 +4,7 @@ namespace MageTags
 {
 	UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
 	UE_DEFINE_GAMEPLAY_TAG(Data_Duration, "Data.Duration");
+	UE_DEFINE_GAMEPLAY_TAG(Data_Mana, "Data.Mana");
 	UE_DEFINE_GAMEPLAY_TAG(Data_SpeedMultiplier, "Data.SpeedMultiplier");
 
 	UE_DEFINE_GAMEPLAY_TAG(Cooldown_Basic, "Cooldown.Basic");

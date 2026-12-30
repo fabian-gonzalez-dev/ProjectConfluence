@@ -182,3 +182,22 @@ void AMageHurricane::UpdatePieces(float Time)
 			Rotation.Vector() * Radius * (0.4f + Circle * 0.28f) + FVector(0.0f, 0.0f, 160.0f - Circle * 50.0f), Rotation);
 	}
 }
+
+AMageBlizzard::AMageBlizzard()
+{
+	SetPulses(5, 1.0f);
+	Color = FLinearColor(0.75f, 0.95f, 1.0f);
+	AddPieces(70, TEXT("/Engine/BasicShapes/Sphere"), FVector(0.16f));
+}
+
+void AMageBlizzard::UpdatePieces(float Time)
+{
+	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
+	{
+		// Falls slower than rain and turns around the center
+		const float Fall = Time + static_cast<float>(Index) / Pieces.Num();
+		const FVector Spot = GetRandomSpot(Index, FMath::FloorToInt(Fall));
+		const float Height = (1.0f - FMath::Frac(Fall)) * 500.0f;
+		Pieces[Index]->SetRelativeLocation(FRotator(0.0f, FMath::Frac(Fall) * 100.0f, 0.0f).RotateVector(Spot) + FVector(0.0f, 0.0f, Height));
+	}
+}

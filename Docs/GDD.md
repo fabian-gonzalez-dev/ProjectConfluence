@@ -29,14 +29,14 @@ Each class has four abilities: a basic with a light hit, a strong one that knock
 
 For now abilities only deal damage: they do not slow, root or pull enemies. The only exception is the knockback of the strong ability.
 
-The values of each type are the same for every class, including the damage of Q:
+The values of each type are the same for every class, basic or combined, including the damage of Q:
 
-| Type | Damage | Cooldown | Reach |
-| --- | --- | --- | --- |
-| Basic | 20 | 0.4 s | Projectile that hits the first enemy |
-| Strong | 45 | 3 s | Wave 5 m wide that travels about 9 m, hits each enemy once, knocks back about 4 m and stops at walls |
-| Area | 40 in total | 8 s | Radius of 4 m |
-| Ultimate | 100 in total, split into several hits | 40 s | Radius of 8 m |
+| Type | Damage | Mana | Cooldown | Reach |
+| --- | --- | --- | --- | --- |
+| Basic | 20 | 2 | 0.4 s | Projectile that hits the first enemy |
+| Strong | 45 | 15 | 3 s | Wave 5 m wide that travels about 9 m, hits each enemy once, knocks back about 4 m and stops at walls |
+| Area | 40 in total | 25 | 8 s | Radius of 4 m |
+| Ultimate | 100 in total, split into several hits | 50 | 40 s | Radius of 8 m |
 
 Details of each ability in the prototype:
 
@@ -60,7 +60,7 @@ Abilities cast where you aim reach up to 10 m from the mage. Spells do not damag
 
 **Can they be combined in the same build?**
 
-Yes, with a limit of two elements per mage for now. When you combine them, your class changes completely to that of the new element, and its abilities replace the ones you had.
+At the altar in the city, from level 5. There is a limit of two elements per mage for now. When you combine them, your class changes completely to that of the new element, and its abilities replace the ones you had.
 
 | Combination | Resulting class |
 | --- | --- |
@@ -73,11 +73,18 @@ Yes, with a limit of two elements per mage for now. When you combine them, your 
 
 Each combined class keeps something recognizable from its two original elements.
 
-| Class | Basic | Special |
-| --- | --- | --- |
-| Ice | Ice Lance: fast like wind, slows like water | Blizzard: gathers enemies and freezes them |
+| Class | Basic (left click) | Strong (right click) | Area (Q) | Ultimate (E) |
+| --- | --- | --- | --- | --- |
+| Ice | Ice Lance | Frost Wave | Ice Burst | Blizzard |
 
-_Pending: give ice four abilities, like the basic classes._
+| Class | Ability | Effect |
+| --- | --- | --- |
+| Ice | Ice Lance | As fast as the Wind Blade: 26 m per second |
+| Ice | Frost Wave | A front of leaning ice crystals |
+| Ice | Ice Burst | 40 damage where you aim, radius of 4 m, in a single hit |
+| Ice | Blizzard | Where you aim, 5 hits in 5 s |
+
+Like the rest, ice only deals damage for now. Slowing and freezing are left for when those effects come to every class.
 
 _Pending: abilities for lava, steam, lightning, wood and sand._
 
@@ -92,7 +99,9 @@ None for now.
 Very simple: aim and shoot the abilities of your magic class.
 
 - The basic attack has the same damage and attack speed for every class, without exceptions.
-- Every class has the same health: 100.
+- There are two basic stats, life and mana, and they are the same for every class: 100 of each at level 1.
+- Every ability spends mana, and none can be cast without enough of it. Mana recovers on its own, 8 per second.
+- Holding the basic spends less mana than is recovered, so a mage can always attack.
 - Holding the left click repeats the basic attack automatically.
 - The mouse wheel moves the camera closer or farther away.
 - The mage respawns 3 seconds after dying and is invulnerable for 2 seconds.
@@ -108,7 +117,15 @@ Controls:
 | Q | Area |
 | E | Ultimate |
 | Wheel | Zoom |
+| F | Use the altar |
+| I, K, C | Open the inventory, skills or character window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
+
+Interface:
+
+- Bottom left: life and mana, as two spheres that empty.
+- Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana.
+- Bottom right: buttons for inventory, skills and character. The inventory is still empty, waiting for equipment.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
 
@@ -118,9 +135,25 @@ Switching class does not reset cooldowns; dying does. The class is kept after dy
 
 With a class tree: you start with a basic element and, when you add the second one, you move to the combined class.
 
-The character also levels up, and the second element unlocks at a certain level. In the prototype that level will be very low, to test it quickly.
+The character also levels up, and the second element unlocks at level 5. It is a low level on purpose, to test it quickly.
 
-_Pending: exact unlock level._
+To combine, go to the altar in the city with one of the two elements. For now only ice (water + wind) exists: water and wind mages can become ice mages, and the other combinations are shown as "coming soon".
+
+Killing monsters gives experience (XP):
+
+| Monster | XP |
+| --- | --- |
+| Slime | 10 |
+| Bat | 4 |
+| Goblin thrower | 12 |
+| Armored beetle | 30 |
+
+- Going up a level takes 50 XP times the current level: 50 from 1 to 2, 100 from 2 to 3, and so on. Reaching level 10 takes 2,250 in total.
+- In a group, every living player within 30 m of the monster receives all of its XP: it is not divided.
+- Dying does not take away levels or XP.
+- Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
+- Each level gives 5 more life and 5 more mana. Damage does not change.
+- Level, XP and class are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -132,7 +165,9 @@ _Pending: which resource it is, where it comes from and how much it costs._
 
 **Does equipment change abilities or only stats?**
 
-_Pending_
+Equipment raises the power of the player, which is needed to reach the next zones.
+
+_Pending: which pieces there are, how they are obtained and how power is calculated._
 
 **How many rarity levels will items have?**
 
@@ -147,15 +182,27 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 | Zone | What it is | How to get there |
 | --- | --- | --- |
 | City | Starting zone and safehouse: monsters neither appear nor enter | It is where you start and where you respawn after dying |
-| Hunting Zone 1 | Forest with rocks, home to the four small monsters | Through the portal in the north of the city |
+| Hunting Zone 1 (levels 1-10) | Forest with rocks, home to the four small monsters | Through the portal in the north of the city |
+| Hunting Zone 2 (levels 11-20) | _Pending_ | Through a portal that is activated by beating a boss |
 
 - To use a portal, just walk into it.
 - Each player travels on their own: some can be in the city while others hunt.
 - The hunting zone has its own portal back to the city.
-- Arriving in the city restores all your health.
+- The altar where elements are combined is in the city, next to the path to the portal.
+- Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
 The game starts in this map (`Lvl_World`).
+
+The following hunting zones continue in the same way, ten levels each.
+
+To open Hunting Zone 2:
+
+1. Improve your equipment until your power goes above a threshold.
+2. That lets you enter a fight against a boss, alone.
+3. If you win, the portal to Hunting Zone 2 is activated.
+
+_Pending: power threshold, and design of the boss._
 
 _Pending: which services the city will have (shops, characters)._
 
@@ -189,7 +236,7 @@ Monsters belong to their hunting zone: they only appear while a player is inside
 
 **Will there be bosses in the first version?**
 
-Not for now.
+Yes, one that is fought alone and guards the way to Hunting Zone 2. It is not in the prototype yet.
 
 ## Co-op
 
@@ -211,4 +258,4 @@ _Pending_
 - Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
 - Zones: the starting city and one hunting zone
 - Enemies: 4 different small monsters
-- Bosses: none
+- Bosses: none yet; the first one comes with equipment and Hunting Zone 2

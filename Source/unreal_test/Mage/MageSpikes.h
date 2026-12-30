@@ -26,6 +26,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 400.0f;
 
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	FLinearColor GroundColor = FLinearColor(0.2f, 0.09f, 0.03f);
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	FLinearColor SpikeColor = FLinearColor(0.25f, 0.12f, 0.04f);
+
 	/** Cracked ground that spreads up to the radius */
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UStaticMeshComponent> Ground;
@@ -37,4 +43,13 @@ protected:
 private:
 
 	void UpdateVisuals();
+};
+
+/** Ice: the same with crystals */
+UCLASS()
+class AMageIceBurst : public AMageSpikes
+{
+	GENERATED_BODY()
+public:
+	AMageIceBurst();
 };

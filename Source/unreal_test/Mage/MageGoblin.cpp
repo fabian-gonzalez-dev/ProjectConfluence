@@ -25,6 +25,7 @@ AMageGoblin::AMageGoblin()
 	InitialMoveSpeed = 260.0f;
 	AttackDamage = 10.0f;
 	AttackInterval = 2.0f;
+	ExperienceReward = 12;
 	Color = FLinearColor(0.35f, 0.3f, 0.05f);
 
 	GetCapsuleComponent()->InitCapsuleSize(35.0f, 60.0f);

@@ -43,6 +43,10 @@ public:
 	UPROPERTY(EditAnywhere, Category="Mage")
 	TArray<FMageEnemySpawn> Enemies;
 
+	/** Its monsters stop giving experience at this level, so that players move on to the next zone */
+	UPROPERTY(EditAnywhere, Category="Mage")
+	int32 MaxLevel = 10;
+
 	UPROPERTY(EditAnywhere, Category="Mage")
 	float SpawnInterval = 1.5f;
 

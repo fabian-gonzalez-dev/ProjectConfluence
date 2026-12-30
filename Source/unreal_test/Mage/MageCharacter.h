@@ -28,6 +28,17 @@ public:
 
 	bool ActivateSlot(EMageAbilitySlot Slot);
 
+	/** At the altar: adds the second element, if there is an altar near and the level is enough */
+	void UseAltar() { ServerUseAltar(); }
+
+	/** Server only. Replaces the abilities with those of the class, and remembers it for the next bodies */
+	void ChooseClass(EMageClass NewClass);
+
+	/** Server only. Applies the life and mana of the current level. Without filling, only what was gained is added */
+	void RefreshStats(bool bFill);
+
+	int32 GetMageLevel() const;
+
 	EMageClass GetMageClass() const { return MageClass; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -39,6 +50,7 @@ protected:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void PossessedBy(AController* NewController) override;
+	virtual void PostInitializeComponents() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void OnDied() override;
 
@@ -57,10 +69,29 @@ private:
 	void OnSelectClass(EMageClass NewClass);
 
 	UFUNCTION(Server, Reliable)
+	void ServerUseAltar();
+
+	UFUNCTION(Server, Reliable)
 	void ServerSelectClass(EMageClass NewClass);
 
 	/** Server only. Replaces the abilities with those of the class */
 	void SetMageClass(EMageClass NewClass);
+
+	void RegenerateMana(float DeltaSeconds);
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float InitialMana = 100.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float HealthPerLevel = 5.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float ManaPerLevel = 5.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float ManaPerSecond = 8.0f;
+
+	float PendingManaTime = 0.0f;
 
 	UPROPERTY(Replicated)
 	EMageClass MageClass = EMageClass::Fire;

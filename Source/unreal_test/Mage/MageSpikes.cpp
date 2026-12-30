@@ -28,14 +28,20 @@ AMageSpikes::AMageSpikes()
 	}
 }
 
+AMageIceBurst::AMageIceBurst()
+{
+	GroundColor = FLinearColor(0.5f, 0.8f, 1.0f);
+	SpikeColor = FLinearColor(0.2f, 0.6f, 0.9f);
+}
+
 void AMageSpikes::BeginPlay()
 {
 	Super::BeginPlay();
 
-	MageVisuals::SetColor(Ground, FLinearColor(0.2f, 0.09f, 0.03f));
+	MageVisuals::SetColor(Ground, GroundColor);
 	for (UStaticMeshComponent* Rock : Rocks)
 	{
-		MageVisuals::SetColor(Rock, FLinearColor(0.25f, 0.12f, 0.04f));
+		MageVisuals::SetColor(Rock, SpikeColor);
 	}
 	UpdateVisuals();
 

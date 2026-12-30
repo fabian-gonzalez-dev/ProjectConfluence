@@ -52,6 +52,15 @@ public:
 	UMageCooldownEffect();
 };
 
+/** Mana spent by an ability. Each one supplies its own amount */
+UCLASS()
+class UMageCostEffect : public UGameplayEffect
+{
+	GENERATED_BODY()
+public:
+	UMageCostEffect();
+};
+
 /** Server-side helpers to apply combat effects. Source may be null (e.g. the caster already died) */
 namespace MageCombat
 {
@@ -70,6 +79,6 @@ namespace MageCombat
 
 	void ApplyInvulnerability(AMageCharacterBase* Target, float Duration);
 
-	/** Back to full health. Does nothing to the dead */
+	/** Back to full health and mana. Does nothing to the dead */
 	void HealFully(AMageCharacterBase* Target);
 }

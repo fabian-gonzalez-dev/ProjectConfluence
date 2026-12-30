@@ -112,6 +112,7 @@ void AMageHuntingZone::SpawnGroup(const FMageEnemySpawn& Spawn, const FVector& C
 			const float HalfHeight = Spawn.Enemy.GetDefaultObject()->GetSimpleCollisionHalfHeight();
 			if (AMageEnemy* Enemy = GetWorld()->SpawnActor<AMageEnemy>(Spawn.Enemy, Floor + FVector(0.0f, 0.0f, HalfHeight + 5.0f), FRotator::ZeroRotator, Params))
 			{
+				Enemy->MaxPlayerLevel = MaxLevel;
 				Spawned.Add(Enemy);
 			}
 		}

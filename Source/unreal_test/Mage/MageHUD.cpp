@@ -1,10 +1,42 @@
 #include "MageHUD.h"
 #include "AbilitySystemComponent.h"
 #include "Engine/Canvas.h"
+#include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
+#include "MageAltar.h"
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
+#include "MageHudWidget.h"
+#include "MagePlayerState.h"
 #include "MageTags.h"
+
+void AMageHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UGameViewportClient* Viewport = GetWorld()->GetGameViewport())
+	{
+		SAssignNew(Widget, SMageHud, this);
+		Viewport->AddViewportWidgetContent(Widget.ToSharedRef());
+	}
+}
+
+void AMageHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	if (Viewport && Widget)
+	{
+		Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
+	}
+	Widget.Reset();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AMageHUD::TogglePanel(EMagePanel NewPanel)
+{
+	Panel = Panel == NewPanel ? EMagePanel::None : NewPanel;
+}
 
 void AMageHUD::DrawHUD()
 {
@@ -39,41 +71,90 @@ void AMageHUD::DrawHUD()
 		return;
 	}
 
-	const float Bottom = Canvas->ClipY - 60.0f;
+	DrawText(TEXT("Testing: keys 1 to 4 change to fire, water, earth or wind"), FLinearColor(0.8f, 0.8f, 0.8f), 20.0f, 16.0f);
+
 	if (!Player->IsAlive())
 	{
-		DrawText(TEXT("You died"), FLinearColor::Red, Canvas->ClipX * 0.5f - 80.0f, Canvas->ClipY * 0.4f, nullptr, 2.0f);
+		DrawCentered(TEXT("You died"), FLinearColor::Red, 0.4f, 2.0f);
 		return;
 	}
 
-	const UMageAttributeSet* Attributes = Player->GetAttributes();
-	if (Attributes->GetMaxHealth() > 0.0f)
+	DrawLevelUp(Player);
+	DrawAltar(Player);
+}
+
+void AMageHUD::DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale)
+{
+	float Width, Height;
+	GetTextSize(Text, Width, Height, nullptr, Scale);
+	DrawText(Text, Color, (Canvas->ClipX - Width) * 0.5f, Canvas->ClipY * Y, nullptr, Scale);
+}
+
+void AMageHUD::DrawLevelUp(const AMageCharacter* Player)
+{
+	const AMagePlayerState* State = Player->GetPlayerState<AMagePlayerState>();
+	// The saved level arriving is not a level up
+	if (!State || !State->IsRestored())
 	{
-		DrawBar(40.0f, Bottom, 300.0f, 24.0f, Attributes->GetHealth() / Attributes->GetMaxHealth(), FLinearColor(0.7f, 0.0f, 0.0f));
-		DrawText(FString::Printf(TEXT("%.0f / %.0f"), Attributes->GetHealth(), Attributes->GetMaxHealth()), FLinearColor::White, 150.0f, Bottom + 3.0f);
+		return;
 	}
-	const FMageClassInfo Class = MageClasses::GetInfo(Player->GetMageClass());
-	const TCHAR* Keys[] = { TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E") };
-	for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(Keys); ++Slot)
+
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (LastLevel > 0 && State->GetMageLevel() > LastLevel)
 	{
-		DrawSlot(Player, static_cast<EMageAbilitySlot>(Slot), FString::Printf(TEXT("%s %s"), Keys[Slot], *Class.Slots[Slot].Name),
-			Class.Slots[Slot].Ability ? Class.Color : FLinearColor(0.1f, 0.1f, 0.1f), 40.0f + Slot * 170.0f, Bottom - 36.0f);
+		LevelUpTime = Now;
 	}
-	DrawText(FString::Printf(TEXT("%s   (1 Fire, 2 Water, 3 Earth, 4 Wind)"), *Class.Name), FLinearColor::White, 40.0f, Bottom - 62.0f);
+	LastLevel = State->GetMageLevel();
+	if (Now - LevelUpTime < 2.5)
+	{
+		DrawCentered(FString::Printf(TEXT("Level %d!"), LastLevel), FLinearColor::Yellow, 0.25f, 2.0f);
+	}
+}
+
+void AMageHUD::DrawAltar(const AMageCharacter* Player)
+{
+	const AMageAltar* Altar = AMageAltar::FindNear(Player);
+	if (!Altar)
+	{
+		return;
+	}
+
+	float Y = 0.14f;
+	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), Canvas->ClipX * 0.5f - 240.0f, Canvas->ClipY * (Y - 0.02f), 480.0f, Canvas->ClipY * 0.22f);
+	DrawCentered(TEXT("Altar of the Elements"), FLinearColor(0.85f, 0.75f, 0.5f), Y, 1.5f);
+	if (Player->GetMageClass() >= EMageClass::Ice)
+	{
+		DrawCentered(TEXT("Your elements are already combined"), FLinearColor::White, Y + 0.05f, 1.2f);
+		return;
+	}
+
+	for (const FMageCombination& Combination : MageClasses::GetCombinations())
+	{
+		if (!Combination.Includes(Player->GetMageClass()))
+		{
+			continue;
+		}
+
+		const FString Text = FString::Printf(TEXT("%s + %s = %s"), *MageClasses::GetInfo(Combination.First).Name,
+			*MageClasses::GetInfo(Combination.Second).Name, *Combination.Name);
+		Y += 0.045f;
+		if (!Combination.IsAvailable())
+		{
+			DrawCentered(Text + TEXT("   (coming soon)"), FLinearColor(0.7f, 0.7f, 0.7f), Y, 1.2f);
+		}
+		else if (Player->GetMageLevel() < Altar->RequiredLevel)
+		{
+			DrawCentered(FString::Printf(TEXT("%s   (level %d needed)"), *Text, Altar->RequiredLevel), FLinearColor(1.0f, 0.5f, 0.3f), Y, 1.2f);
+		}
+		else
+		{
+			DrawCentered(Text + TEXT("   -   press F"), FLinearColor::Yellow, Y, 1.2f);
+		}
+	}
 }
 
 void AMageHUD::DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color)
 {
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.6f), X - 1.0f, Y - 1.0f, Width + 2.0f, Height + 2.0f);
 	DrawRect(Color, X, Y, Width * FMath::Clamp(Fraction, 0.0f, 1.0f), Height);
-}
-
-void AMageHUD::DrawSlot(const AMageCharacter* Player, EMageAbilitySlot Slot, const FString& Label, const FLinearColor& Color, float X, float Y)
-{
-	float Duration = 0.0f;
-	const float Remaining = Player->GetSlotCooldown(Slot, Duration);
-	const float Ready = Duration > 0.0f ? 1.0f - Remaining / Duration : 1.0f;
-
-	DrawBar(X, Y, 160.0f, 24.0f, Ready, Ready >= 1.0f ? Color : Color * 0.3f);
-	DrawText(Remaining >= 1.0f ? FString::Printf(TEXT("%s  %.0f"), *Label, Remaining) : Label, FLinearColor::White, X + 8.0f, Y + 3.0f);
 }

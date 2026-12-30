@@ -48,6 +48,33 @@ void AMageFlameWave::Tick(float DeltaSeconds)
 	}
 }
 
+AMageFrostWave::AMageFrostWave()
+{
+	for (int32 Index = 0; Index < 13; ++Index)
+	{
+		UStaticMeshComponent* Crystal = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Crystal%d"), Index));
+		Crystal->SetupAttachment(RootComponent);
+		Crystal->SetCastShadow(false);
+		// Leaning forward, each one a little different
+		Crystal->SetRelativeRotation(FRotator(-35.0f, (Index % 3 - 1) * 18.0f, 0.0f));
+		Crystal->SetRelativeScale3D(FVector(0.45f, 0.45f, Index % 2 ? 1.1f : 1.6f));
+		MageVisuals::SetShape(Crystal, TEXT("/Engine/BasicShapes/Cone"));
+		Crystals.Add(Crystal);
+	}
+}
+
+void AMageFrostWave::BeginPlay()
+{
+	Super::BeginPlay();
+
+	const float Spacing = HalfWidth * 2.0f / Crystals.Num();
+	for (int32 Index = 0; Index < Crystals.Num(); ++Index)
+	{
+		Crystals[Index]->SetRelativeLocation(FVector(Index % 2 ? 25.0f : -20.0f, (Index + 0.5f) * Spacing - HalfWidth, -10.0f));
+		MageVisuals::SetColor(Crystals[Index], Index % 2 ? FLinearColor(0.7f, 0.95f, 1.0f) : FLinearColor(0.2f, 0.6f, 0.9f));
+	}
+}
+
 AMageWaterWave::AMageWaterWave()
 {
 	// A lying cylinder, half sunk in the floor

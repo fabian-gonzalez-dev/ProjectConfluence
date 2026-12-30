@@ -1,6 +1,7 @@
 #include "MageAbility.h"
 #include "Abilities/GameplayAbilityTargetTypes.h"
 #include "AbilitySystemComponent.h"
+#include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
 #include "MageProjectile.h"
@@ -16,6 +17,7 @@ UMageBasicAbility::UMageBasicAbility()
 {
 	Cooldown = 0.4f;
 	Damage = 20.0f;
+	ManaCost = 2.0f;
 	CooldownTags.AddTag(MageTags::Cooldown_Basic);
 }
 
@@ -28,6 +30,7 @@ UMageStrongAbility::UMageStrongAbility()
 {
 	Cooldown = 3.0f;
 	Damage = 45.0f;
+	ManaCost = 15.0f;
 	CooldownTags.AddTag(MageTags::Cooldown_Strong);
 }
 
@@ -35,6 +38,7 @@ UMageAreaAbility::UMageAreaAbility()
 {
 	Cooldown = 8.0f;
 	Damage = 40.0f;
+	ManaCost = 25.0f;
 	MaxRange = 1000.0f;
 	CooldownTags.AddTag(MageTags::Cooldown_Area);
 }
@@ -43,6 +47,7 @@ UMageUltimateAbility::UMageUltimateAbility()
 {
 	Cooldown = 40.0f;
 	Damage = 100.0f;
+	ManaCost = 50.0f;
 	MaxRange = 1000.0f;
 	CooldownTags.AddTag(MageTags::Cooldown_Ultimate);
 }
@@ -150,6 +155,23 @@ void UMageAbility::ExecuteAndEnd(const FVector& AimPoint)
 	}
 
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+bool UMageAbility::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	FGameplayTagContainer* OptionalRelevantTags) const
+{
+	return ActorInfo->AbilitySystemComponent->GetNumericAttribute(UMageAttributeSet::GetManaAttribute()) >= ManaCost;
+}
+
+void UMageAbility::ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo) const
+{
+	const FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(Handle, ActorInfo, ActivationInfo, UMageCostEffect::StaticClass());
+	if (Spec.IsValid())
+	{
+		Spec.Data->SetSetByCallerMagnitude(MageTags::Data_Mana, -ManaCost);
+		ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
+	}
 }
 
 void UMageAbility::ApplyCooldown(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,

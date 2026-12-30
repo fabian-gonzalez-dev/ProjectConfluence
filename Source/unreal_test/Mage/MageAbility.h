@@ -40,6 +40,10 @@ public:
 
 	virtual const FGameplayTagContainer* GetCooldownTags() const override { return &CooldownTags; }
 
+	float GetDamage() const { return Damage; }
+	float GetCooldownDuration() const { return Cooldown; }
+	float GetManaCost() const { return ManaCost; }
+
 protected:
 
 	/** Server only. AimPoint is already limited to MaxRange */
@@ -50,6 +54,11 @@ protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void ApplyCooldown(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo) const override;
+
+	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+	virtual void ApplyCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 		const FGameplayAbilityActivationInfo ActivationInfo) const override;
 
 	/** Where something thrown towards the aimed point starts, facing it horizontally */
@@ -74,6 +83,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage", meta=(ClampMin="0"))
 	float Damage = 10.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage", meta=(ClampMin="0"))
+	float ManaCost = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage", meta=(ClampMin="0"))
 	float MaxRange = 1200.0f;

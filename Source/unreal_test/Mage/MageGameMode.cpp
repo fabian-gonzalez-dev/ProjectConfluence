@@ -3,12 +3,14 @@
 #include "MageEffects.h"
 #include "MageHUD.h"
 #include "MagePlayerController.h"
+#include "MagePlayerState.h"
 #include "TimerManager.h"
 
 AMageGameMode::AMageGameMode()
 {
 	DefaultPawnClass = AMageCharacter::StaticClass();
 	PlayerControllerClass = AMagePlayerController::StaticClass();
+	PlayerStateClass = AMagePlayerState::StaticClass();
 	HUDClass = AMageHUD::StaticClass();
 }
 

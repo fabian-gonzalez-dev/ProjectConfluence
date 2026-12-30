@@ -17,6 +17,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "MageAbility.h"
+#include "MageAltar.h"
 #include "MageAttributeSet.h"
 #include "MageBat.h"
 #include "MageBeetle.h"
@@ -27,7 +28,9 @@
 #include "MageGeyser.h"
 #include "MageGoblin.h"
 #include "MageHuntingZone.h"
+#include "MageIceAbilities.h"
 #include "MagePlayerController.h"
+#include "MagePlayerState.h"
 #include "MagePortal.h"
 #include "MageProjectile.h"
 #include "MageSpikes.h"
@@ -152,13 +155,13 @@ bool FMageBasicsTest::RunTest(const FString& Parameters)
 	// Design rule: the abilities of a slot share their values among all classes, without exceptions
 	struct FRule { UClass* Base; TArray<FString> Shared; };
 	const FRule Rules[] = {
-		{ UMageBasicAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
-		{ UMageStrongAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
-		{ UMageAreaAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
-		{ UMageUltimateAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown") } },
+		{ UMageBasicAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown"), TEXT("ManaCost") } },
+		{ UMageStrongAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown"), TEXT("ManaCost") } },
+		{ UMageAreaAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown"), TEXT("ManaCost") } },
+		{ UMageUltimateAbility::StaticClass(), { TEXT("Damage"), TEXT("Cooldown"), TEXT("ManaCost") } },
 	};
 
-	for (int32 Class = 0; Class < 4; ++Class)
+	for (int32 Class = 0; Class < static_cast<int32>(EMageClass::Count); ++Class)
 	{
 		const FMageClassInfo Info = MageClasses::GetInfo(static_cast<EMageClass>(Class));
 		for (int32 Slot = 0; Slot < UE_ARRAY_COUNT(Rules); ++Slot)
@@ -181,7 +184,7 @@ bool FMageBasicsTest::RunTest(const FString& Parameters)
 	}
 
 	// The area attacks also cover the same
-	for (UClass* Effect : {AMageFireZone::StaticClass(), AMageGeyser::StaticClass(), AMageSpikes::StaticClass(), AMageTornado::StaticClass()})
+	for (UClass* Effect : {AMageFireZone::StaticClass(), AMageGeyser::StaticClass(), AMageSpikes::StaticClass(), AMageTornado::StaticClass(), AMageIceBurst::StaticClass()})
 	{
 		const FFloatProperty* Property = FindFProperty<FFloatProperty>(Effect, TEXT("Radius"));
 		if (TestNotNull(Effect->GetName() + TEXT(" has a radius"), Property))
@@ -338,7 +341,7 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageStrongTest, "Mage.Strong", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageStrongTest::RunTest(const FString& Parameters)
 {
-	for (int32 Class = 0; Class < 4; ++Class)
+	for (int32 Class = 0; Class < static_cast<int32>(EMageClass::Count); ++Class)
 	{
 		FTestWorld Test;
 		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
@@ -366,7 +369,7 @@ bool FMageStrongTest::RunTest(const FString& Parameters)
 	}
 
 	// All cover the same: 5 meters wide and about 9 long
-	for (EMageClass Class : {EMageClass::Fire, EMageClass::Water, EMageClass::Earth, EMageClass::Wind})
+	for (EMageClass Class : {EMageClass::Fire, EMageClass::Water, EMageClass::Earth, EMageClass::Wind, EMageClass::Ice})
 	{
 		FTestWorld Test;
 		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
@@ -416,7 +419,7 @@ bool FMageStrongTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageUltimateTest, "Mage.Ultimate", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageUltimateTest::RunTest(const FString& Parameters)
 {
-	for (int32 Class = 0; Class < 4; ++Class)
+	for (int32 Class = 0; Class < static_cast<int32>(EMageClass::Count); ++Class)
 	{
 		FTestWorld Test;
 		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
@@ -725,6 +728,177 @@ bool FMageZoneTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Bats appear"), Hunt.Count<AMageBat>(), 3);
 	TestEqual(TEXT("The goblin appears"), Hunt.Count<AMageGoblin>(), 1);
 	TestEqual(TEXT("The beetle appears"), Hunt.Count<AMageBeetle>(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageExperienceTest, "Mage.Experience", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageExperienceTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMagePlayerState* States[4];
+	AMageCharacter* Mages[4];
+	const float Places[] = { 0.0f, 2000.0f, 4000.0f, 500.0f };
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		Mages[Index] = Test.Spawn<AMageCharacter>(FVector(Places[Index], 0.0f, 0.0f));
+		States[Index] = Test.World->SpawnActor<AMagePlayerState>();
+		Mages[Index]->SetPlayerState(States[Index]);
+	}
+	Mages[3]->Die();
+
+	const auto Kill = [&Test]<typename T>(T*, int32 MaxLevel)
+	{
+		T* Enemy = Test.Spawn<T>(FVector(0.0f, 300.0f, 0.0f));
+		Enemy->MaxPlayerLevel = MaxLevel;
+		MageCombat::ApplyDamage(nullptr, Enemy, 10000.0f);
+		// Hitting the body again gives nothing more
+		MageCombat::ApplyDamage(nullptr, Enemy, 10000.0f);
+	};
+
+	Kill(static_cast<AMageSlime*>(nullptr), 10);
+	TestEqual(TEXT("Experience of a slime"), States[0]->GetExperience(), 10);
+	TestEqual(TEXT("The teammate gets the same, not a part"), States[1]->GetExperience(), 10);
+	TestEqual(TEXT("Nothing for those far away"), States[2]->GetExperience(), 0);
+	TestEqual(TEXT("Nothing for the dead"), States[3]->GetExperience(), 0);
+
+	Kill(static_cast<AMageBat*>(nullptr), 10);
+	Kill(static_cast<AMageGoblin*>(nullptr), 10);
+	TestEqual(TEXT("Still level 1"), States[0]->GetMageLevel(), 1);
+	Kill(static_cast<AMageBeetle*>(nullptr), 10);
+	TestEqual(TEXT("Level 2 at 50"), States[0]->GetMageLevel(), 2);
+	TestEqual(TEXT("The rest is kept"), States[0]->GetExperience(), 6);
+
+	// 100 for level 3 and 150 for level 4
+	States[0]->AddExperience(244, 10);
+	TestEqual(TEXT("Several levels at once"), States[0]->GetMageLevel(), 4);
+	TestEqual(TEXT("Exact amount"), States[0]->GetExperience(), 0);
+
+	States[0]->AddExperience(100000, 10);
+	TestEqual(TEXT("Stops at the maximum of the zone"), States[0]->GetMageLevel(), 10);
+	Kill(static_cast<AMageSlime*>(nullptr), 10);
+	TestEqual(TEXT("Nothing more in this zone"), States[0]->GetExperience(), 0);
+	Kill(static_cast<AMageSlime*>(nullptr), 20);
+	TestEqual(TEXT("But the next zone still counts"), States[0]->GetExperience(), 10);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageManaTest, "Mage.Mana", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageManaTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->Possess(Mage);
+	const auto Mana = [&] { return Mage->GetAttributes()->GetMana(); };
+	const auto SetMana = [&](float Value) { Mage->GetAbilitySystemComponent()->SetNumericAttributeBase(UMageAttributeSet::GetManaAttribute(), Value); };
+
+	TestEqual(TEXT("Starts full"), Mana(), 100.0f);
+	Mage->ActivateSlot(EMageAbilitySlot::Basic);
+	TestEqual(TEXT("Cost of the basic"), Mana(), 98.0f);
+	Mage->ActivateSlot(EMageAbilitySlot::Strong);
+	TestEqual(TEXT("Cost of the strong"), Mana(), 83.0f);
+	Mage->ActivateSlot(EMageAbilitySlot::Area);
+	TestEqual(TEXT("Cost of the area"), Mana(), 58.0f);
+	Mage->ActivateSlot(EMageAbilitySlot::Area);
+	TestEqual(TEXT("On cooldown it costs nothing"), Mana(), 58.0f);
+	Mage->ActivateSlot(EMageAbilitySlot::Ultimate);
+	TestEqual(TEXT("Cost of the ultimate"), Mana(), 8.0f);
+
+	Test.Advance(4.0f);
+	TestTrue(FString::Printf(TEXT("Recovers 8 per second (%.1f)"), Mana()), FMath::IsNearlyEqual(Mana(), 40.0f, 3.0f));
+
+	SetMana(10.0f);
+	TestFalse(TEXT("Not enough for the strong"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
+	TestEqual(TEXT("Failing costs nothing"), Mana(), 10.0f);
+	float Duration;
+	TestEqual(TEXT("And does not start the cooldown"), Mage->GetSlotCooldown(EMageAbilitySlot::Strong, Duration), 0.0f);
+
+	Test.Advance(15.0f);
+	TestEqual(TEXT("Stops when full"), Mana(), 100.0f);
+
+	// Holding the basic must never leave a mage unable to attack
+	int32 Casts = 0;
+	SetMana(5.0f);
+	for (int32 Step = 0; Step < 600; ++Step)
+	{
+		Casts += Mage->ActivateSlot(EMageAbilitySlot::Basic);
+		Test.Advance(1.0f / 60.0f);
+	}
+	TestTrue(FString::Printf(TEXT("The basic can be repeated forever (%d)"), Casts), Casts >= 22);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageStatsTest, "Mage.Stats", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageStatsTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	Mage->SetPlayerState(State);
+	const UMageAttributeSet* Attributes = Mage->GetAttributes();
+
+	MageCombat::ApplyDamage(nullptr, Mage, 30.0f);
+	State->AddExperience(50, 10);
+	TestEqual(TEXT("Life at level 2"), Attributes->GetMaxHealth(), 105.0f);
+	TestEqual(TEXT("Mana at level 2"), Attributes->GetMaxMana(), 105.0f);
+	TestEqual(TEXT("Leveling up only adds what was gained"), Attributes->GetHealth(), 75.0f);
+
+	State->AddExperience(100000, 10);
+	TestEqual(TEXT("Life at level 10"), Attributes->GetMaxHealth(), 145.0f);
+	TestEqual(TEXT("Mana at level 10"), Attributes->GetMaxMana(), 145.0f);
+
+	// What the player had saved. It comes from a file of theirs, so it may be wrong
+	AMagePlayerState* Saved = Test.World->SpawnActor<AMagePlayerState>();
+	TestFalse(TEXT("Not restored yet"), Saved->IsRestored());
+	Saved->Restore(-3, 999999, static_cast<EMageClass>(200));
+	TestEqual(TEXT("Level corrected"), Saved->GetMageLevel(), 1);
+	TestEqual(TEXT("Experience corrected"), Saved->GetExperience(), 49);
+	TestTrue(TEXT("Class corrected"), Saved->GetMageClass() == EMageClass::Fire);
+	Saved->Restore(50, 0, EMageClass::Ice);
+	TestEqual(TEXT("Only once"), Saved->GetMageLevel(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageAltarTest, "Mage.Altar", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageAltarTest::RunTest(const FString& Parameters)
+{
+	for (int32 Class = 0; Class < 4; ++Class)
+	{
+		FTestWorld Test;
+		Test.World->SpawnActor<AMageAltar>(FVector(1000.0f, 0.0f, -100.0f), FRotator::ZeroRotator);
+		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+		AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+		Player->SetAsLocalPlayerController();
+		Player->PlayerState = State;
+		Player->MageClass = static_cast<EMageClass>(Class);
+		Player->Possess(Mage);
+		const EMageClass Before = Mage->GetMageClass();
+		const FString Name = MageClasses::GetInfo(Before).Name;
+
+		Mage->SetActorLocation(FVector(800.0f, 0.0f, 0.0f));
+		Mage->UseAltar();
+		TestTrue(Name + TEXT(": not at level 1"), Mage->GetMageClass() == Before);
+
+		State->AddExperience(50 + 100 + 150 + 200, 10);
+		TestEqual(TEXT("Level 5"), State->GetMageLevel(), 5);
+		Mage->SetActorLocation(FVector::ZeroVector);
+		Mage->UseAltar();
+		TestTrue(Name + TEXT(": not from far away"), Mage->GetMageClass() == Before);
+
+		Mage->SetActorLocation(FVector(800.0f, 0.0f, 0.0f));
+		Mage->UseAltar();
+		const bool bIce = Before == EMageClass::Water || Before == EMageClass::Wind;
+		TestTrue(Name + TEXT(": only water and wind become ice"), Mage->GetMageClass() == (bIce ? EMageClass::Ice : Before));
+		TestTrue(Name + TEXT(": remembered for the next body"), Player->MageClass == Mage->GetMageClass());
+		TestTrue(Name + TEXT(": remembered to be saved"), State->GetMageClass() == (bIce ? EMageClass::Ice : EMageClass::Fire));
+		if (bIce)
+		{
+			Mage->ActivateSlot(EMageAbilitySlot::Basic);
+			TestEqual(TEXT("Casts ice"), Test.Count<AMageIceLance>(), 1);
+		}
+	}
 	return true;
 }
 

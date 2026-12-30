@@ -19,6 +19,20 @@ protected:
 	TArray<TObjectPtr<UStaticMeshComponent>> Flames;
 };
 
+/** Ice: a front of leaning crystals */
+UCLASS()
+class AMageFrostWave : public AMageWave
+{
+	GENERATED_BODY()
+public:
+	AMageFrostWave();
+protected:
+	virtual void BeginPlay() override;
+
+	UPROPERTY(VisibleAnywhere, Category="Mage")
+	TArray<TObjectPtr<UStaticMeshComponent>> Crystals;
+};
+
 /** Water: a wall of water */
 UCLASS()
 class AMageWaterWave : public AMageWave

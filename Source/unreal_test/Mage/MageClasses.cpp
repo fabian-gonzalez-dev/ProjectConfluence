@@ -1,8 +1,22 @@
 #include "MageClasses.h"
 #include "MageEarthAbilities.h"
 #include "MageFireAbilities.h"
+#include "MageIceAbilities.h"
 #include "MageWaterAbilities.h"
 #include "MageWindAbilities.h"
+
+const TArray<FMageCombination>& MageClasses::GetCombinations()
+{
+	static const TArray<FMageCombination> Combinations = {
+		{ EMageClass::Water, EMageClass::Wind, TEXT("Ice"), EMageClass::Ice },
+		{ EMageClass::Fire, EMageClass::Earth, TEXT("Lava") },
+		{ EMageClass::Fire, EMageClass::Water, TEXT("Steam") },
+		{ EMageClass::Fire, EMageClass::Wind, TEXT("Lightning") },
+		{ EMageClass::Earth, EMageClass::Water, TEXT("Wood") },
+		{ EMageClass::Earth, EMageClass::Wind, TEXT("Sand") },
+	};
+	return Combinations;
+}
 
 FMageClassInfo MageClasses::GetInfo(EMageClass Class)
 {
@@ -31,6 +45,14 @@ FMageClassInfo MageClasses::GetInfo(EMageClass Class)
 			{ TEXT("Gust"), UMageGustAbility::StaticClass() },
 			{ TEXT("Tornado"), UMageTornadoAbility::StaticClass() },
 			{ TEXT("Hurricane"), UMageHurricaneAbility::StaticClass() }
+		} };
+	case EMageClass::Ice:
+		return { TEXT("Ice"), FLinearColor(0.35f, 0.75f, 0.95f),
+		{
+			{ TEXT("Ice Lance"), UMageIceLanceAbility::StaticClass() },
+			{ TEXT("Frost Wave"), UMageFrostWaveAbility::StaticClass() },
+			{ TEXT("Ice Burst"), UMageIceBurstAbility::StaticClass() },
+			{ TEXT("Blizzard"), UMageBlizzardAbility::StaticClass() }
 		} };
 	case EMageClass::Fire:
 	default:

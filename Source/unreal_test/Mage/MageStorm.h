@@ -105,3 +105,14 @@ public:
 protected:
 	virtual void UpdatePieces(float Time) override;
 };
+
+/** Ice: snow blown by the wind */
+UCLASS()
+class AMageBlizzard : public AMageStorm
+{
+	GENERATED_BODY()
+public:
+	AMageBlizzard();
+protected:
+	virtual void UpdatePieces(float Time) override;
+};
