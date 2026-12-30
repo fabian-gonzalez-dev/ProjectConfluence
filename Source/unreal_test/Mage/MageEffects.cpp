@@ -146,7 +146,7 @@ void MageCombat::Knockback(AMageCharacterBase* Target, const FVector& Direction)
 
 void MageCombat::Push(AMageCharacterBase* Target, const FVector& Velocity)
 {
-	if (CanBeHarmed(Target))
+	if (CanBeHarmed(Target) && Target->CanBePushed())
 	{
 		Target->LaunchCharacter(Velocity, true, true);
 	}

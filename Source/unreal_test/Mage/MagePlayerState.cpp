@@ -1,5 +1,7 @@
 #include "MagePlayerState.h"
 #include "MageCharacter.h"
+#include "MagePet.h"
+#include "MagePlayerController.h"
 #include "Net/UnrealNetwork.h"
 
 AMagePlayerState::AMagePlayerState()
@@ -7,6 +9,7 @@ AMagePlayerState::AMagePlayerState()
 	Bag.SetNum(MageItems::BagSize);
 	Equipment.SetNum(MageItems::SlotCount);
 	Trades.SetNum(static_cast<int32>(EMageTrade::Count));
+	Food.SetNumZeroed(MageFood::KindCount);
 }
 
 void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -17,9 +20,11 @@ void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AMagePlayerState, Experience);
 	DOREPLIFETIME(AMagePlayerState, MageClass);
 	DOREPLIFETIME(AMagePlayerState, bRestored);
+	DOREPLIFETIME(AMagePlayerState, bHasPet);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Bag, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Equipment, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Trades, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMagePlayerState, Food, COND_OwnerOnly);
 }
 
 void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
@@ -51,7 +56,7 @@ void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
 }
 
 void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
-	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment, const TArray<FMageTradeProgress>& SavedTrades)
+	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment, const TArray<FMageTradeProgress>& SavedTrades, bool bSavedPet, const TArray<int32>& SavedFood)
 {
 	if (!HasAuthority() || bRestored)
 	{
@@ -76,6 +81,80 @@ void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageCla
 	{
 		Trades[Index].Level = FMath::Clamp(SavedTrades[Index].Level, 1, FMageTradeProgress::MaxLevel);
 		Trades[Index].Experience = FMath::Clamp(SavedTrades[Index].Experience, 0, FMageTradeProgress::GetExperienceToNextLevel(Trades[Index].Level) - 1);
+	}
+	for (int32 Index = 0; Index < Food.Num() && Index < SavedFood.Num(); ++Index)
+	{
+		Food[Index] = FMath::Clamp(SavedFood[Index], 0, MageFood::MaxAmount);
+	}
+	if (bSavedPet && !bHasPet)
+	{
+		bHasPet = true;
+		AMagePet::Create(this);
+	}
+	ForceNetUpdate();
+}
+
+EMageFood AMagePlayerState::GetNextDish() const
+{
+	for (const EMageFood Dish : MageFood::Dishes)
+	{
+		if (GetFood(Dish) > 0)
+		{
+			return Dish;
+		}
+	}
+	return EMageFood::Count;
+}
+
+bool AMagePlayerState::CanCook(EMageFood Dish) const
+{
+	const EMageFood Ingredient = MageFood::GetIngredient(Dish);
+	return Ingredient != EMageFood::Count && GetFood(Ingredient) >= MageFood::IngredientsPerDish && GetFood(Dish) < MageFood::MaxAmount;
+}
+
+bool AMagePlayerState::AddFood(EMageFood Kind, int32 Amount)
+{
+	int32& Current = Food[static_cast<int32>(Kind)];
+	if (Current + Amount > MageFood::MaxAmount)
+	{
+		return false;
+	}
+
+	Current += Amount;
+	ForceNetUpdate();
+	return true;
+}
+
+bool AMagePlayerState::Cook(EMageFood Dish)
+{
+	if (!HasAuthority() || !CanCook(Dish))
+	{
+		return false;
+	}
+
+	Food[static_cast<int32>(MageFood::GetIngredient(Dish))] -= MageFood::IngredientsPerDish;
+	Trades[static_cast<int32>(EMageTrade::Cooking)].Add(MageFood::CookingExperience);
+	return AddFood(Dish, 1);
+}
+
+bool AMagePlayerState::TakeDish()
+{
+	const EMageFood Dish = GetNextDish();
+	return HasAuthority() && Dish != EMageFood::Count && AddFood(Dish, -1);
+}
+
+void AMagePlayerState::UnlockPet()
+{
+	if (!HasAuthority() || bHasPet)
+	{
+		return;
+	}
+
+	bHasPet = true;
+	AMagePet::Create(this);
+	if (AMagePlayerController* Player = Cast<AMagePlayerController>(GetOwner()))
+	{
+		Player->ClientPetFound();
 	}
 	ForceNetUpdate();
 }
@@ -165,7 +244,7 @@ TOptional<bool> AMagePlayerState::Fuse(int32 MainIndex, bool bMainWorn, float Ro
 	FMageTradeProgress& Crafting = Trades[static_cast<int32>(EMageTrade::Crafting)];
 	const bool bWorked = Roll < MageItems::GetFusionChance(Main.Rarity, Crafting.Level);
 	Crafting.Add(MageItems::GetFusionExperience(Main.Rarity));
-	for (int32 Index = 0; Index < (bWorked ? MageItems::FusionMaterials : MageItems::FusionLoss); ++Index)
+	for (int32 Index = 0; Index < MageItems::FusionMaterials; ++Index)
 	{
 		Bag[Materials[Index]] = FMageItem();
 	}

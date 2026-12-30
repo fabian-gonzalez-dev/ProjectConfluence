@@ -4,13 +4,25 @@
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "MageAltar.h"
+#include "MageAnimals.h"
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
-#include "MageCraftingStation.h"
+#include "MageEnemy.h"
 #include "MageHudWidget.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
+#include "MageStation.h"
 #include "MageTags.h"
+
+namespace
+{
+	/** Has its own bar at the top of the screen */
+	bool IsBoss(const AMageCharacterBase* Character)
+	{
+		const AMageEnemy* Enemy = Cast<AMageEnemy>(Character);
+		return Enemy && !Enemy->GetBossName().IsEmpty();
+	}
+}
 
 void AMageHUD::BeginPlay()
 {
@@ -58,7 +70,8 @@ void AMageHUD::DrawHUD()
 	for (const AMageCharacterBase* Character : TActorRange<AMageCharacterBase>(GetWorld()))
 	{
 		const UMageAttributeSet* Attributes = Character->GetAttributes();
-		if (Character == Player || !Character->IsAlive() || !Attributes || Attributes->GetMaxHealth() <= 0.0f)
+		if (Character == Player || !Character->IsAlive() || !Attributes || Attributes->GetMaxHealth() <= 0.0f
+			|| IsBoss(Character))
 		{
 			continue;
 		}
@@ -70,6 +83,7 @@ void AMageHUD::DrawHUD()
 			const bool bBurning = Character->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Burning);
 			const bool bSlowed = Character->GetAbilitySystemComponent()->HasMatchingGameplayTag(MageTags::State_Slowed);
 			const FLinearColor Color = !Character->IsHostileTo(Player) ? FLinearColor::Green
+				: Character->IsA<AMageAnimal>() ? FLinearColor(0.9f, 0.8f, 0.3f)
 				: bBurning ? FLinearColor(1.0f, 0.4f, 0.0f)
 				: bSlowed ? FLinearColor(0.1f, 0.4f, 1.0f) : FLinearColor::Red;
 			DrawBar(Screen.X - 30.0f, Screen.Y, 60.0f, 6.0f, Attributes->GetHealth() / Attributes->GetMaxHealth(), Color);
@@ -89,11 +103,27 @@ void AMageHUD::DrawHUD()
 		return;
 	}
 
+	DrawBoss(Player);
 	DrawLootNames();
 	DrawNotices();
 	DrawLevelUp(Player);
 	DrawAltar(Player);
-	DrawCraftingStation(Player);
+	DrawStation(TEXT("Crafting Station"), EMagePanel::Fusion, AMageStation::IsNear<AMageCraftingStation>(Player));
+	DrawStation(TEXT("Cooking Station"), EMagePanel::Cooking, AMageStation::IsNear<AMageCookingStation>(Player));
+}
+
+void AMageHUD::DrawBoss(const AMageCharacter* Player)
+{
+	for (const AMageEnemy* Enemy : TActorRange<AMageEnemy>(GetWorld()))
+	{
+		const UMageAttributeSet* Attributes = Enemy->GetAttributes();
+		if (IsBoss(Enemy) && Enemy->IsAlive() && Attributes && Attributes->GetMaxHealth() > 0.0f && Enemy->GetDistanceTo(Player) < 2500.0f)
+		{
+			DrawCentered(Enemy->GetBossName(), FLinearColor(1.0f, 0.75f, 0.2f), 0.045f, 1.5f);
+			DrawBar(Canvas->ClipX * 0.3f, Canvas->ClipY * 0.09f, Canvas->ClipX * 0.4f, 14.0f, Attributes->GetHealth() / Attributes->GetMaxHealth(), FLinearColor(0.75f, 0.02f, 0.02f));
+			return;
+		}
+	}
 }
 
 void AMageHUD::DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale)
@@ -133,7 +163,7 @@ void AMageHUD::DrawLootNames()
 			continue;
 		}
 
-		const FString Name = MageItems::GetSlotName(Loot->GetItem().Slot);
+		const FString Name = Loot->GetLabel();
 		float Width, Height;
 		GetTextSize(Name, Width, Height, nullptr, 1.2f);
 		const FVector2D Size(Width + 16.0f, Height + 8.0f);
@@ -151,7 +181,7 @@ void AMageHUD::DrawLootNames()
 
 		const FBox2D Area(Corner, Corner + Size);
 		LootNames.Add({ Loot, Area });
-		const FLinearColor Color = MageItems::GetColor(Loot->GetItem().Rarity);
+		const FLinearColor Color = Loot->GetColor();
 		DrawRect(Area.IsInside(Mouse) ? FLinearColor(0.25f, 0.25f, 0.3f, 0.9f) : FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), Corner.X, Corner.Y, Size.X, Size.Y);
 		DrawText(Name, Color, Corner.X + 8.0f, Corner.Y + 4.0f, nullptr, 1.2f);
 	}
@@ -178,20 +208,16 @@ bool AMageHUD::FindClosestLootName(FVector2D& OutScreen) const
 	return Closest < TNumericLimits<double>::Max();
 }
 
-void AMageHUD::DrawCraftingStation(const AMageCharacter* Player)
+void AMageHUD::DrawStation(const FString& Name, EMagePanel StationPanel, bool bNear)
 {
-	if (!AMageCraftingStation::IsNear(Player))
+	if (bNear && Panel != StationPanel)
+	{
+		DrawCentered(Name + TEXT("   -   press F"), FLinearColor::Yellow, 0.14f, 1.4f);
+	}
+	else if (!bNear && Panel == StationPanel)
 	{
 		// It closes by walking away
-		if (Panel == EMagePanel::Fusion)
-		{
-			Panel = EMagePanel::None;
-		}
-		return;
-	}
-	if (Panel != EMagePanel::Fusion)
-	{
-		DrawCentered(TEXT("Crafting Station   -   press F"), FLinearColor::Yellow, 0.14f, 1.4f);
+		Panel = EMagePanel::None;
 	}
 }
 

@@ -2,11 +2,11 @@
 #include "Components/InputComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "MageCharacter.h"
-#include "MageCraftingStation.h"
 #include "MageHUD.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
 #include "MageSaveGame.h"
+#include "MageStation.h"
 #include "Misc/CommandLine.h"
 #include "TimerManager.h"
 
@@ -50,6 +50,7 @@ void AMagePlayerController::SetupInputComponent()
 	Super::SetupInputComponent();
 
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &AMagePlayerController::OnInteract);
+	InputComponent->BindKey(EKeys::R, IE_Pressed, this, &AMagePlayerController::OnEat);
 
 	auto BindPanel = [this](const FKey& Key, EMagePanel Panel)
 	{
@@ -65,13 +66,31 @@ void AMagePlayerController::SetupInputComponent()
 void AMagePlayerController::OnInteract()
 {
 	AMageCharacter* Body = GetPawn<AMageCharacter>();
-	if (Body && AMageCraftingStation::IsNear(Body))
+	if (Body && AMageStation::IsNear<AMageCraftingStation>(Body))
 	{
 		OnPanelKey(EMagePanel::Fusion);
+	}
+	else if (Body && AMageStation::IsNear<AMageCookingStation>(Body))
+	{
+		OnPanelKey(EMagePanel::Cooking);
 	}
 	else if (Body)
 	{
 		Body->UseAltar();
+	}
+}
+
+void AMagePlayerController::OnEat()
+{
+	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (State && State->GetNextDish() == EMageFood::Count)
+	{
+		ClientWarn_Implementation(TEXT("You have no cooked food"));
+	}
+	else if (Body)
+	{
+		Body->Eat();
 	}
 }
 
@@ -100,11 +119,11 @@ void AMagePlayerController::LoadProgress()
 	{
 		Progress = NewObject<UMageSaveGame>(this);
 	}
-	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades);
+	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades, Progress->bHasPet, Progress->Food);
 }
 
 void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
-	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades)
+	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades, bool bHasPet, const TArray<int32>& Food)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!State || State->IsRestored())
@@ -112,7 +131,7 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades);
+	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, bHasPet, Food);
 	MageClass = State->GetMageClass();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
@@ -126,7 +145,8 @@ void AMagePlayerController::SaveProgress()
 	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!Progress || !State || !State->IsRestored()
 		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
-			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Trades == State->GetTrades()))
+			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Trades == State->GetTrades()
+			&& Progress->bHasPet == State->HasPet() && Progress->Food == State->GetFood()))
 	{
 		return;
 	}
@@ -137,6 +157,8 @@ void AMagePlayerController::SaveProgress()
 	Progress->Bag = State->GetBag();
 	Progress->Equipment = State->GetEquipment();
 	Progress->Trades = State->GetTrades();
+	Progress->bHasPet = State->HasPet();
+	Progress->Food = State->GetFood();
 	UGameplayStatics::SaveGameToSlot(Progress, GetSaveSlot(), 0);
 }
 
@@ -212,7 +234,7 @@ void AMagePlayerController::ServerFuse_Implementation(int32 MainIndex, bool bMai
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	const AMageCharacter* Body = GetPawn<AMageCharacter>();
-	if (!State || !Body || !Body->IsAlive() || !AMageCraftingStation::IsNear(Body))
+	if (!State || !Body || !Body->IsAlive() || !AMageStation::IsNear<AMageCraftingStation>(Body))
 	{
 		return;
 	}
@@ -237,11 +259,48 @@ void AMagePlayerController::ClientFused_Implementation(bool bWorked, const FMage
 	}
 }
 
+void AMagePlayerController::ServerCook_Implementation(EMageFood Dish)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	const AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (State && Body && Body->IsAlive() && AMageStation::IsNear<AMageCookingStation>(Body))
+	{
+		State->Cook(Dish);
+	}
+}
+
+void AMagePlayerController::ClientFoodFound_Implementation(EMageFood Food)
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		HUD->ShowNotice(MageFood::GetName(Food), MageFood::GetColor());
+	}
+}
+
+void AMagePlayerController::GiveFood(EMageFood Food, int32 Amount)
+{
+#if !UE_BUILD_SHIPPING
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (HasAuthority() && State && Food < EMageFood::Count && Amount > 0)
+	{
+		State->AddFood(Food, Amount);
+	}
+#endif
+}
+
 void AMagePlayerController::ClientItemFound_Implementation(const FMageItem& Item)
 {
 	if (AMageHUD* HUD = GetHUD<AMageHUD>())
 	{
 		HUD->ShowNotice(FString::Printf(TEXT("%s   (level %d)"), *MageItems::GetName(Item), Item.Level), MageItems::GetColor(Item.Rarity));
+	}
+}
+
+void AMagePlayerController::ClientPetFound_Implementation()
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		HUD->ShowNotice(TEXT("A little slime wants to come with you! It will collect your loot"), FLinearColor(0.4f, 1.0f, 0.3f));
 	}
 }
 

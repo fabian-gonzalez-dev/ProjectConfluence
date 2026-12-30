@@ -18,11 +18,11 @@
 #include "GameFramework/WorldSettings.h"
 #include "MageAbility.h"
 #include "MageAltar.h"
+#include "MageAnimals.h"
 #include "MageAttributeSet.h"
 #include "MageBat.h"
 #include "MageBeetle.h"
 #include "MageCharacter.h"
-#include "MageCraftingStation.h"
 #include "MageEarthAbilities.h"
 #include "MageEffects.h"
 #include "MageFireZone.h"
@@ -31,12 +31,16 @@
 #include "MageHuntingZone.h"
 #include "MageIceAbilities.h"
 #include "MageItems.h"
+#include "MageKingSlime.h"
 #include "MageLoot.h"
+#include "MagePet.h"
 #include "MagePlayerController.h"
 #include "MagePlayerState.h"
 #include "MagePortal.h"
 #include "MageProjectile.h"
+#include "MageSlam.h"
 #include "MageSpikes.h"
+#include "MageStation.h"
 #include "MageStorm.h"
 #include "MageStrongAttacks.h"
 #include "MageSlime.h"
@@ -692,7 +696,7 @@ bool FMageZoneTest::RunTest(const FString& Parameters)
 
 	Mage->SetActorLocation(FVector(3000.0f, 0.0f, 100.0f));
 	TArray<AMageEnemy*> Seen;
-	for (int32 Step = 0; Step < 100; ++Step)
+	for (int32 Step = 0; Step < 150; ++Step)
 	{
 		// Kept alive during the whole test
 		MageCombat::ApplyInvulnerability(Mage, 1.0f);
@@ -708,7 +712,7 @@ bool FMageZoneTest::RunTest(const FString& Parameters)
 			}
 		}
 	}
-	TestEqual(TEXT("All of them and no more"), Seen.Num(), 7);
+	TestEqual(TEXT("All of them and no more: 7 monsters and 5 animals"), Seen.Num(), 12);
 
 	// Killing one kind as soon as it appears does not keep the others away
 	FTestWorld Hunt;
@@ -731,6 +735,213 @@ bool FMageZoneTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Bats appear"), Hunt.Count<AMageBat>(), 3);
 	TestEqual(TEXT("The goblin appears"), Hunt.Count<AMageGoblin>(), 1);
 	TestEqual(TEXT("The beetle appears"), Hunt.Count<AMageBeetle>(), 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageKingTest, "Mage.King", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageKingTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageKingSlime* King = Test.SpawnWalking<AMageKingSlime>(0.0f, 0.0f);
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(900.0f, 0.0f);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	State->SetOwner(Player);
+	Player->Possess(Mage);
+	const auto Life = [](const AMageCharacterBase* Who) { return Who->GetAttributes()->GetHealth(); };
+	const auto WaitForMark = [&Test]
+	{
+		for (int32 Step = 0; Step < 80 && Test.Count<AMageSlam>() == 0; ++Step) { Test.Advance(0.1f); }
+	};
+
+	// The first jump is avoided by moving away, the second hits
+	WaitForMark();
+	TestEqual(TEXT("Marks where it will land"), Test.Count<AMageSlam>(), 1);
+	const FVector Mark = TActorIterator<AMageSlam>(Test.World)->GetActorLocation();
+	TestTrue(TEXT("On the player"), FVector::Dist2D(Mark, Mage->GetActorLocation()) < 5.0);
+	Mage->SetActorLocation(Mage->GetActorLocation() + FVector(700.0f, 0.0f, 0.0f));
+	Test.Advance(1.4f);
+	TestTrue(TEXT("Lands on the mark"), FVector::Dist2D(Mark, King->GetActorLocation()) < 100.0);
+	TestEqual(TEXT("Moving away avoids it"), Life(Mage), 100.0f);
+	Test.Advance(0.5f);
+	WaitForMark();
+	Test.Advance(1.4f);
+	TestTrue(TEXT("Staying hurts"), Life(Mage) <= 65.0f);
+
+	// Cannot be thrown
+	const FVector Before = King->GetActorLocation();
+	MageCombat::Knockback(King, FVector::RightVector);
+	Test.Advance(0.2f);
+	TestTrue(TEXT("Too heavy to be thrown"), FMath::Abs(King->GetActorLocation().Y - Before.Y) < 40.0);
+
+	const float Full = King->GetAttributes()->GetMaxHealth();
+	MageCombat::ApplyInvulnerability(Mage, 100.0f);
+	MageCombat::ApplyDamage(nullptr, King, Full * 0.3f);
+	Test.Advance(0.2f);
+	TestEqual(TEXT("Calls small slimes at three quarters"), Test.Count<AMageSmallSlime>(), 3);
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Only once"), Test.Count<AMageSmallSlime>(), 3);
+
+	// With nobody near, everything starts over
+	const FVector Place = Mage->GetActorLocation();
+	Mage->SetActorLocation(FVector(4900.0f, 4900.0f, Place.Z));
+	Test.Advance(0.2f);
+	TestEqual(TEXT("Recovers"), Life(King), Full);
+	TestEqual(TEXT("Its slimes leave"), Test.Count<AMageSmallSlime>(), 0);
+
+	Mage->SetActorLocation(King->GetActorLocation() + FVector(500.0f, 0.0f, 0.0f));
+	MageCombat::ApplyDamage(nullptr, King, Full * 2.0f);
+	TestFalse(TEXT("Dies"), King->IsAlive());
+	TestTrue(TEXT("Gives a pet"), State->HasPet());
+	TestEqual(TEXT("One pet"), Test.Count<AMagePet>(), 1);
+	TestEqual(TEXT("Drops three pieces"), Test.Count<AMageLoot>(), 3);
+	for (const AMageLoot* Loot : TActorRange<AMageLoot>(Test.World))
+	{
+		TestTrue(TEXT("All uncommon"), Loot->GetItem().Rarity == EMageRarity::Uncommon);
+	}
+	TestEqual(TEXT("200 XP"), State->GetMageLevel() * 1000 + State->GetExperience(), 3050);
+
+	// The pet brings them, and only what belongs to its owner
+	AMagePlayerController* Other = Test.World->SpawnActor<AMagePlayerController>();
+	AMageLoot::Drop(Other, State->GetEquipment()[0], Mage->GetActorLocation());
+	Test.Advance(4.0f);
+	TestEqual(TEXT("The pet collects"), Test.Count<AMageLoot>(), 1);
+	TestFalse(TEXT("Into the bag of its owner"), State->GetBag()[2].IsEmpty());
+	const AMagePet* Pet = *TActorIterator<AMagePet>(Test.World);
+	TestTrue(TEXT("And comes back"), FVector::Dist2D(Pet->GetActorLocation(), Mage->GetActorLocation()) < 150.0);
+
+	State->UnlockPet();
+	TestEqual(TEXT("Only one pet"), Test.Count<AMagePet>(), 1);
+	Mage->SetActorLocation(FVector(-4000.0f, 0.0f, 100.0f));
+	Test.Advance(0.1f);
+	TestTrue(TEXT("Follows through portals"), FVector::Dist2D(Pet->GetActorLocation(), Mage->GetActorLocation()) < 200.0);
+	FMageItem Item;
+	Item.Level = 1;
+	while (State->AddItem(Item)) {}
+	AMageLoot::Drop(Player, Item, Mage->GetActorLocation() + FVector(300.0f, 0.0f, -90.0f));
+	Test.Advance(2.0f);
+	TestEqual(TEXT("Leaves it if the bag is full"), Test.Count<AMageLoot>(), 2);
+	State->Destroy();
+	Test.Advance(0.1f);
+	TestEqual(TEXT("Leaves with its player"), Test.Count<AMagePet>(), 0);
+
+	// In its zone it takes a while to come back
+	FTestWorld Hunt;
+	Hunt.AddFloor();
+	AMageHuntingZone* Zone = Hunt.World->SpawnActor<AMageHuntingZone>(FVector::ZeroVector, FRotator::ZeroRotator);
+	Zone->Enemies.Reset();
+	Zone->Animals.Reset();
+	Zone->BossRespawnTime = 5.0f;
+	AMageCharacter* Hunter = Hunt.SpawnWalking<AMageCharacter>(-2000.0f, 0.0f);
+	Hunt.Advance(2.0f);
+	TestEqual(TEXT("The king is in its place"), Hunt.Count<AMageKingSlime>(), 1);
+	AMageKingSlime* First = *TActorIterator<AMageKingSlime>(Hunt.World);
+	MageCombat::ApplyDamage(nullptr, First, 10000.0f);
+	Hunt.Advance(3.0f);
+	TestEqual(TEXT("Not right away"), Hunt.Count<AMageKingSlime>(), 0);
+	Hunt.Advance(5.0f);
+	TestEqual(TEXT("But it comes back"), Hunt.Count<AMageKingSlime>(), 1);
+	TestTrue(TEXT("The hunter was never in danger"), Hunter->IsAlive());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageFoodTest, "Mage.Food", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageFoodTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+	const auto Life = [](const AMageCharacterBase* Who) { return Who->GetAttributes()->GetHealth(); };
+
+	// Harmless, and they run away when hurt
+	AMagePig* Pig = Test.SpawnWalking<AMagePig>(150.0f, 0.0f);
+	AMageChicken* Chicken = Test.SpawnWalking<AMageChicken>(0.0f, 100.0f);
+	Test.Advance(3.0f);
+	TestEqual(TEXT("They do not hurt"), Life(Mage), 100.0f);
+	Pig->SetActorLocation(FVector(200.0f, 0.0f, Pig->GetActorLocation().Z));
+	MageCombat::ApplyDamage(Mage, Pig, 10.0f);
+	Test.Advance(2.0f);
+	TestTrue(TEXT("Runs away"), Pig->GetActorLocation().X > 500.0);
+
+	// Each gives its own ingredient, which does not need room in the bag
+	FMageItem Item;
+	Item.Level = 1;
+	while (State->AddItem(Item)) {}
+	MageCombat::ApplyDamage(Mage, Pig, 1000.0f);
+	MageCombat::ApplyDamage(Mage, Chicken, 1000.0f);
+	TestEqual(TEXT("Two ingredients on the ground"), Test.Count<AMageLoot>(), 2);
+	TArray<AMageLoot*> Ground;
+	for (AMageLoot* Loot : TActorRange<AMageLoot>(Test.World)) { Ground.Add(Loot); }
+	for (AMageLoot* Loot : Ground)
+	{
+		Mage->SetActorLocation(Loot->GetActorLocation() + FVector(0.0f, 0.0f, 100.0f));
+		Player->ServerPickUp_Implementation(Loot);
+	}
+	TestEqual(TEXT("Raw chicken"), State->GetFood(EMageFood::RawChicken), 1);
+	TestEqual(TEXT("Raw meat"), State->GetFood(EMageFood::RawMeat), 1);
+	TestEqual(TEXT("Animals give no experience"), State->GetExperience(), 0);
+
+	// Cooking
+	Mage->SetActorLocation(FVector(0.0f, 0.0f, 100.0f));
+	TestFalse(TEXT("One is not enough"), State->Cook(EMageFood::GrilledMeat));
+	State->AddFood(EMageFood::RawMeat, 4);
+	Player->ServerCook_Implementation(EMageFood::GrilledMeat);
+	TestEqual(TEXT("Only next to a station"), State->GetFood(EMageFood::GrilledMeat), 0);
+	Test.World->SpawnActor<AMageCookingStation>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->ServerCook_Implementation(EMageFood::GrilledMeat);
+	Player->ServerCook_Implementation(EMageFood::GrilledMeat);
+	Player->ServerCook_Implementation(EMageFood::GrilledMeat);
+	TestEqual(TEXT("Two dishes"), State->GetFood(EMageFood::GrilledMeat), 2);
+	TestEqual(TEXT("And one left over"), State->GetFood(EMageFood::RawMeat), 1);
+	TestEqual(TEXT("Cooking teaches"), State->GetTrade(EMageTrade::Cooking).Experience, 30);
+	TestFalse(TEXT("Raw food is not a recipe"), State->Cook(EMageFood::RawMeat));
+
+	// Eating
+	Mage->Eat();
+	TestEqual(TEXT("Not wasted with full life"), State->GetFood(EMageFood::GrilledMeat), 2);
+	MageCombat::ApplyDamage(nullptr, Mage, 60.0f);
+	Mage->Eat();
+	TestEqual(TEXT("Spends one"), State->GetFood(EMageFood::GrilledMeat), 1);
+	Test.Advance(2.5f);
+	TestTrue(TEXT("Little by little"), FMath::Abs(Life(Mage) - 55.0f) < 2.5f);
+	Mage->Eat();
+	TestEqual(TEXT("Not again so soon"), State->GetFood(EMageFood::GrilledMeat), 1);
+	Test.Advance(3.0f);
+	TestTrue(TEXT("30 % in total"), FMath::Abs(Life(Mage) - 70.0f) < 0.1f);
+	Test.Advance(24.0f);
+	TestTrue(TEXT("Nothing more"), FMath::Abs(Life(Mage) - 70.0f) < 0.1f);
+	Test.Advance(1.0f);
+	Mage->Eat();
+	TestEqual(TEXT("After 30 seconds"), State->GetFood(EMageFood::GrilledMeat), 0);
+
+	// A better cook recovers more: level 11 is 40 %
+	Test.Advance(31.0f);
+	while (State->GetTrade(EMageTrade::Cooking).Level < 11)
+	{
+		if (!State->Cook(EMageFood::GrilledMeat))
+		{
+			State->AddFood(EMageFood::RawMeat, 2);
+		}
+		if (State->GetFood(EMageFood::GrilledMeat) > 50)
+		{
+			State->TakeDish();
+		}
+	}
+	MageCombat::ApplyDamage(nullptr, Mage, Life(Mage) - 20.0f);
+	Mage->Eat();
+	Test.Advance(6.0f);
+	TestTrue(TEXT("40 % at level 11"), FMath::Abs(Life(Mage) - 60.0f) < 0.1f);
+
+	State->AddFood(EMageFood::RawChicken, 98);
+	TestFalse(TEXT("Up to 99"), State->AddFood(EMageFood::RawChicken, 1));
 	return true;
 }
 
@@ -983,7 +1194,7 @@ bool FMageFusionTest::RunTest(const FString& Parameters)
 	TOptional<bool> Worked = State->Fuse(0, false, 0.71f);
 	TestTrue(TEXT("Fails above 70 %"), Worked.IsSet() && !*Worked);
 	TestTrue(TEXT("The main piece is kept"), State->GetBag()[0] == Main);
-	TestEqual(TEXT("Only one material is lost"), CountPieces(), 6);
+	TestEqual(TEXT("The three materials are lost"), CountPieces(), 4);
 	TestEqual(TEXT("The highest level is spent last"), State->GetBag()[1].Level, 9);
 	TestEqual(TEXT("Failing also teaches"), State->GetTrade(EMageTrade::Crafting).Experience, 20);
 
@@ -997,7 +1208,7 @@ bool FMageFusionTest::RunTest(const FString& Parameters)
 	const FMageItem& Ring = State->GetEquipment()[static_cast<int32>(EMageItemSlot::LifeRing)];
 	TestTrue(TEXT("One rarity better, same level"), Ring == Make(EMageItemSlot::LifeRing, EMageRarity::Rare, 5));
 	TestTrue(TEXT("More life"), Mage->GetAttributes()->GetMaxHealth() > LifeBefore);
-	TestEqual(TEXT("Only what is not a material is left"), CountPieces(), 4);
+	TestEqual(TEXT("Only what is not a material is left"), CountPieces(), 2);
 
 	for (int32 Index = 0; Index < 4; ++Index)
 	{

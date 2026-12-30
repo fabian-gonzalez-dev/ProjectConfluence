@@ -8,6 +8,7 @@ UENUM()
 enum class EMageTrade : uint8
 {
 	Crafting,
+	Cooking,
 
 	Count UMETA(Hidden)
 };

@@ -2,10 +2,12 @@
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "MageAnimals.h"
 #include "MageBat.h"
 #include "MageBeetle.h"
 #include "MageCharacter.h"
 #include "MageGoblin.h"
+#include "MageKingSlime.h"
 #include "MagePortal.h"
 #include "MageSlime.h"
 #include "TimerManager.h"
@@ -20,6 +22,9 @@ AMageHuntingZone::AMageHuntingZone()
 	Enemies.Add({ AMageBat::StaticClass(), 3, 3 });
 	Enemies.Add({ AMageGoblin::StaticClass(), 1, 1 });
 	Enemies.Add({ AMageBeetle::StaticClass(), 1, 1 });
+	Animals.Add({ AMageChicken::StaticClass(), 3, 1 });
+	Animals.Add({ AMagePig::StaticClass(), 2, 1 });
+	Boss = AMageKingSlime::StaticClass();
 }
 
 void AMageHuntingZone::OnConstruction(const FTransform& Transform)
@@ -62,10 +67,17 @@ void AMageHuntingZone::SpawnMissingEnemies()
 		return;
 	}
 
-	Spawned.RemoveAll([](const AMageEnemy* Enemy) { return !IsValid(Enemy) || !Enemy->IsAlive(); });
+	SpawnBoss();
 
+	Spawned.RemoveAll([](const AMageEnemy* Enemy) { return !IsValid(Enemy) || !Enemy->IsAlive(); });
+	SpawnMissing(Enemies, Players);
+	SpawnMissing(Animals, Players);
+}
+
+void AMageHuntingZone::SpawnMissing(const TArray<FMageEnemySpawn>& Kinds, const TArray<const AMageCharacter*>& Players)
+{
 	TArray<const FMageEnemySpawn*> Missing;
-	for (const FMageEnemySpawn& Spawn : Enemies)
+	for (const FMageEnemySpawn& Spawn : Kinds)
 	{
 		int32 Alive = 0;
 		for (const AMageEnemy* Enemy : Spawned)
@@ -87,32 +99,64 @@ void AMageHuntingZone::SpawnMissingEnemies()
 	}
 }
 
+AMageEnemy* AMageHuntingZone::SpawnEnemy(TSubclassOf<AMageEnemy> Enemy, const FVector& Floor) const
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
+	const float HalfHeight = Enemy.GetDefaultObject()->GetSimpleCollisionHalfHeight();
+	AMageEnemy* New = GetWorld()->SpawnActor<AMageEnemy>(Enemy, Floor + FVector(0.0f, 0.0f, HalfHeight + 5.0f), FRotator::ZeroRotator, Params);
+	if (New)
+	{
+		New->MaxPlayerLevel = MaxLevel;
+	}
+	return New;
+}
+
+void AMageHuntingZone::SpawnBoss()
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (IsValid(LivingBoss) && LivingBoss->IsAlive())
+	{
+		NextBossTime = Now + BossRespawnTime;
+		return;
+	}
+
+	// If there is no room there, the next attempt will try another point
+	const FVector Place = GetActorLocation() + BossOffset + FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f).Vector() * FMath::FRandRange(0.0f, 300.0f);
+	FVector Floor;
+	if (Boss && Now >= NextBossTime && FindSpawnPoint(Place, Floor))
+	{
+		LivingBoss = SpawnEnemy(Boss, Floor);
+		NextBossTime = LivingBoss ? Now + BossRespawnTime : Now;
+	}
+}
+
 void AMageHuntingZone::SpawnGroup(const FMageEnemySpawn& Spawn, const FVector& Center)
 {
 	// Some directions may lead out of the zone or onto an obstacle. If none works, the next attempt will try others
 	for (int32 Attempt = 0; Attempt < 10; ++Attempt)
 	{
 		const FVector GroupPoint = Center + FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f).Vector() * FMath::FRandRange(900.0f, 1400.0f);
-		FVector Floor;
-		if (!FindSpawnPoint(GroupPoint, Floor))
+		// There has to be room for the whole group
+		TArray<FVector> Places;
+		for (int32 Index = 0; Index < Spawn.GroupSize; ++Index)
+		{
+			const FVector Point = GroupPoint + FRotator(0.0f, 360.0f * Index / Spawn.GroupSize, 0.0f).Vector() * (Spawn.GroupSize > 1 ? 90.0f : 0.0f);
+			FVector Floor;
+			if (FindSpawnPoint(Point, Floor))
+			{
+				Places.Add(Floor);
+			}
+		}
+		if (Places.Num() < Spawn.GroupSize)
 		{
 			continue;
 		}
 
-		for (int32 Index = 0; Index < Spawn.GroupSize; ++Index)
+		for (const FVector& Floor : Places)
 		{
-			const FVector Point = GroupPoint + FRotator(0.0f, 360.0f * Index / Spawn.GroupSize, 0.0f).Vector() * (Spawn.GroupSize > 1 ? 90.0f : 0.0f);
-			if (!FindSpawnPoint(Point, Floor))
+			if (AMageEnemy* Enemy = SpawnEnemy(Spawn.Enemy, Floor))
 			{
-				continue;
-			}
-
-			FActorSpawnParameters Params;
-			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButDontSpawnIfColliding;
-			const float HalfHeight = Spawn.Enemy.GetDefaultObject()->GetSimpleCollisionHalfHeight();
-			if (AMageEnemy* Enemy = GetWorld()->SpawnActor<AMageEnemy>(Spawn.Enemy, Floor + FVector(0.0f, 0.0f, HalfHeight + 5.0f), FRotator::ZeroRotator, Params))
-			{
-				Enemy->MaxPlayerLevel = MaxLevel;
 				Spawned.Add(Enemy);
 			}
 		}

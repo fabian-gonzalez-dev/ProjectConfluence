@@ -9,6 +9,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "InputAction.h"
@@ -117,11 +118,55 @@ void AMageCharacter::RegenerateMana(float DeltaSeconds)
 	}
 }
 
+double AMageCharacter::GetServerTime() const
+{
+	const AGameStateBase* Game = GetWorld()->GetGameState();
+	return Game ? Game->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+float AMageCharacter::GetMealCooldown() const
+{
+	return FMath::Max(static_cast<float>(NextMealTime - GetServerTime()), 0.0f);
+}
+
+void AMageCharacter::ServerEat_Implementation()
+{
+	// With full life it would be wasted
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (State && IsAlive() && GetMealCooldown() <= 0.0f && Attributes->GetHealth() < Attributes->GetMaxHealth() && State->TakeDish())
+	{
+		NextMealTime = GetServerTime() + MageFood::MealCooldown;
+		MealLeft = MageFood::HealingTime;
+		MealHealing = MageFood::GetHealedLife(State->GetTrade(EMageTrade::Cooking).Level);
+	}
+}
+
+void AMageCharacter::HealFromMeal(float DeltaSeconds)
+{
+	if (MealLeft <= 0.0f)
+	{
+		return;
+	}
+
+	// In steps, like the mana
+	const float Time = FMath::Min(DeltaSeconds, MealLeft);
+	MealLeft -= Time;
+	PendingMealTime += Time;
+	if (PendingMealTime >= 0.25f || MealLeft <= 0.0f)
+	{
+		const float Healed = Attributes->GetMaxHealth() * MealHealing * PendingMealTime / MageFood::HealingTime;
+		AbilitySystem->SetNumericAttributeBase(UMageAttributeSet::GetHealthAttribute(),
+			FMath::Min(AbilitySystem->GetNumericAttributeBase(UMageAttributeSet::GetHealthAttribute()) + Healed, Attributes->GetMaxHealth()));
+		PendingMealTime = 0.0f;
+	}
+}
+
 void AMageCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMageCharacter, MageClass);
+	DOREPLIFETIME_CONDITION(AMageCharacter, NextMealTime, COND_OwnerOnly);
 }
 
 void AMageCharacter::SetMageClass(EMageClass NewClass)
@@ -202,6 +247,7 @@ void AMageCharacter::Tick(float DeltaSeconds)
 	if (HasAuthority() && IsAlive())
 	{
 		RegenerateMana(DeltaSeconds);
+		HealFromMeal(DeltaSeconds);
 	}
 
 	// Blinks while nothing can hurt it

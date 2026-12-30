@@ -6,6 +6,7 @@
 
 class AMageCharacter;
 class UStaticMeshComponent;
+enum class EMageRarity : uint8;
 
 /** Base for every monster. Each one decides what to do about the nearest player in UpdateBehavior */
 UCLASS(Abstract)
@@ -20,6 +21,9 @@ public:
 	/** Players of this level or higher learn nothing from it. Set by the hunting zone */
 	int32 MaxPlayerLevel = MAX_int32;
 
+	/** Shown with its life at the top of the screen. Empty for common monsters */
+	virtual FString GetBossName() const { return FString(); }
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -31,6 +35,12 @@ protected:
 
 	/** Server only, when there is no longer anyone near */
 	virtual void OnTargetLost() {}
+
+	/** Server only, for each player that is near when it dies */
+	virtual void DropLoot(const AMageCharacter* Player) const;
+
+	/** Leaves a random piece of that rarity on the ground */
+	void DropItem(const AMageCharacter* Player, EMageRarity Rarity, const FVector& Offset = FVector::ZeroVector) const;
 
 	bool IsTouching(const AMageCharacterBase* Other) const;
 
@@ -70,7 +80,6 @@ protected:
 private:
 
 	AMageCharacter* FindNearestPlayer() const;
-	void RollLoot(const AMageCharacter* Player) const;
 
 	bool bHasTarget = false;
 };

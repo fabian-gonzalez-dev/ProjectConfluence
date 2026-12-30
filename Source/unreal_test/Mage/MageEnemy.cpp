@@ -84,20 +84,29 @@ AMageCharacter* AMageEnemy::FindNearestPlayer() const
 	return Nearest;
 }
 
-void AMageEnemy::RollLoot(const AMageCharacter* Player) const
+void AMageEnemy::DropLoot(const AMageCharacter* Player) const
+{
+	const EMageRarity Rarity = MageItems::RollRarity(FMath::FRand(), LootMultiplier);
+	if (Rarity != EMageRarity::Count)
+	{
+		DropItem(Player, Rarity);
+	}
+}
+
+void AMageEnemy::DropItem(const AMageCharacter* Player, EMageRarity Rarity, const FVector& Offset) const
 {
 	APlayerController* Looter = Player->GetController<APlayerController>();
-	FMageItem Item;
-	Item.Rarity = MageItems::RollRarity(FMath::FRand(), LootMultiplier);
-	if (!Looter || Item.Rarity == EMageRarity::Count)
+	if (!Looter)
 	{
 		return;
 	}
 
 	// Of the level of the player, but an easy zone does not give the best pieces to an advanced one
+	FMageItem Item;
+	Item.Rarity = Rarity;
 	Item.Slot = static_cast<EMageItemSlot>(FMath::RandHelper(MageItems::SlotCount));
 	Item.Level = FMath::Min(Player->GetMageLevel(), MaxPlayerLevel);
-	AMageLoot::Drop(Looter, Item, GetActorLocation() - FVector(0.0f, 0.0f, GetSimpleCollisionHalfHeight()));
+	AMageLoot::Drop(Looter, Item, GetActorLocation() + Offset - FVector(0.0f, 0.0f, GetSimpleCollisionHalfHeight()));
 }
 
 void AMageEnemy::OnDied()
@@ -107,7 +116,7 @@ void AMageEnemy::OnDied()
 		AMagePlayerState* State = Player->GetPlayerState<AMagePlayerState>();
 		if (State && Player->IsAlive() && FVector::Dist2D(Player->GetActorLocation(), GetActorLocation()) <= ExperienceRange)
 		{
-			RollLoot(Player);
+			DropLoot(Player);
 			State->AddExperience(ExperienceReward, MaxPlayerLevel);
 		}
 	}

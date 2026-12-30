@@ -31,6 +31,9 @@ public:
 	/** Improvement given by the equipment. Monsters have none */
 	virtual float GetItemBonus(EMageItemSlot Slot) const { return 0.0f; }
 
+	/** Whether hits can throw it */
+	virtual bool CanBePushed() const { return true; }
+
 	/** Server only. Called when health reaches zero */
 	void Die();
 

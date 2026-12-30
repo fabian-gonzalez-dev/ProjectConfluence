@@ -75,11 +75,8 @@ namespace MageItems
 	/** Roll goes from 0 to 1. Returns Count when nothing falls. From rare up they are only obtained by fusing */
 	EMageRarity RollRarity(float Roll, float ChanceMultiplier);
 
-	/** Pieces spent in a fusion, besides the main one */
+	/** Pieces spent in a fusion, whether it works or not, besides the main one */
 	constexpr int32 FusionMaterials = 3;
-
-	/** Lost out of them when it fails */
-	constexpr int32 FusionLoss = 1;
 
 	/** The best rarity cannot be improved */
 	inline bool CanBeFused(const FMageItem& Item) { return !Item.IsEmpty() && Item.Rarity < EMageRarity::Legendary; }

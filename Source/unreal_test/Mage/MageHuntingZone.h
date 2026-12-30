@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "MageHuntingZone.generated.h"
 
+class AMageCharacter;
 class AMageEnemy;
 class UBoxComponent;
 
@@ -43,12 +44,28 @@ public:
 	UPROPERTY(EditAnywhere, Category="Mage")
 	TArray<FMageEnemySpawn> Enemies;
 
+	/** They have their own room, so they never keep monsters from appearing */
+	UPROPERTY(EditAnywhere, Category="Mage")
+	TArray<FMageEnemySpawn> Animals;
+
 	/** Its monsters stop giving experience at this level, so that players move on to the next zone */
 	UPROPERTY(EditAnywhere, Category="Mage")
 	int32 MaxLevel = 10;
 
 	UPROPERTY(EditAnywhere, Category="Mage")
 	float SpawnInterval = 1.5f;
+
+	/** Strong monster with a place of its own, or none */
+	UPROPERTY(EditAnywhere, Category="Mage")
+	TSubclassOf<AMageEnemy> Boss;
+
+	/** From the center of the zone */
+	UPROPERTY(EditAnywhere, Category="Mage")
+	FVector BossOffset = FVector(2000.0f, 0.0f, 0.0f);
+
+	/** Seconds from its death until it comes back */
+	UPROPERTY(EditAnywhere, Category="Mage")
+	float BossRespawnTime = 300.0f;
 
 protected:
 
@@ -62,9 +79,18 @@ protected:
 private:
 
 	void SpawnMissingEnemies();
+	void SpawnBoss();
+	AMageEnemy* SpawnEnemy(TSubclassOf<AMageEnemy> Enemy, const FVector& Floor) const;
+	/** At most one group */
+	void SpawnMissing(const TArray<FMageEnemySpawn>& Kinds, const TArray<const AMageCharacter*>& Players);
 	void SpawnGroup(const FMageEnemySpawn& Spawn, const FVector& Center);
 	bool FindSpawnPoint(const FVector& Point, FVector& OutFloor) const;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AMageEnemy>> Spawned;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AMageEnemy> LivingBoss;
+
+	double NextBossTime = 0.0;
 };

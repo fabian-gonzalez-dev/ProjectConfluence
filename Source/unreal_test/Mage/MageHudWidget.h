@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "MageClasses.h"
+#include "MageFood.h"
 #include "MageItems.h"
 #include "Styling/SlateTypes.h"
 #include "Widgets/SCompoundWidget.h"
@@ -30,11 +31,14 @@ private:
 
 	TSharedRef<SWidget> MakeOrb(const FText& Label, const FLinearColor& Color, const FGameplayAttribute& Current, const FGameplayAttribute& Max);
 	TSharedRef<SWidget> MakeSlot(EMageAbilitySlot Slot);
+	/** The next dish, next to the abilities */
+	TSharedRef<SWidget> MakeMealSlot();
 	TSharedRef<SWidget> MakeExperience();
 	TSharedRef<SWidget> MakeButton(const FText& Label, const FText& Key, EMagePanel Panel);
 	TSharedRef<SWidget> MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content);
 	TSharedRef<SWidget> MakeInventory();
 	TSharedRef<SWidget> MakeFusion();
+	TSharedRef<SWidget> MakeCooking();
 	/** Pieces worn and bag. Used in two windows */
 	TSharedRef<SWidget> MakeItems();
 	/** Space of the bag, or of the equipment if Slot is valid */
@@ -51,6 +55,9 @@ private:
 
 	const AMageCharacter* GetPlayer() const;
 	const AMagePlayerState* GetState() const;
+	int32 GetFood(EMageFood Kind) const;
+	/** Count if there is none */
+	EMageFood GetNextDish() const;
 	FMageClassInfo GetClass() const;
 	float GetAttribute(const FGameplayAttribute& Attribute) const;
 	bool CanPay(EMageAbilitySlot Slot) const;

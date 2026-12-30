@@ -17,7 +17,9 @@ enum class EMagePanel : uint8
 	Skills,
 	Character,
 	/** Only next to a crafting station */
-	Fusion
+	Fusion,
+	/** Only next to a cooking station */
+	Cooking
 };
 
 /** Creates the screen interface, and draws by itself what is tied to the world or only appears for a moment */
@@ -66,7 +68,8 @@ private:
 	void DrawAltar(const AMageCharacter* Player);
 	void DrawLootNames();
 	void DrawNotices();
-	void DrawCraftingStation(const AMageCharacter* Player);
+	void DrawBoss(const AMageCharacter* Player);
+	void DrawStation(const FString& Name, EMagePanel StationPanel, bool bNear);
 
 	/** Where each name was drawn in the last frame, to know which one is clicked */
 	struct FLootName

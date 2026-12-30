@@ -47,6 +47,12 @@ public:
 	/** Server only. Applies the current level and equipment */
 	void RefreshStats(EMageRefill Refill);
 
+	/** Recovers life little by little, if there is a dish */
+	void Eat() { ServerEat(); }
+
+	/** Seconds until it is possible to eat again */
+	float GetMealCooldown() const;
+
 	virtual float GetItemBonus(EMageItemSlot Slot) const override;
 
 	int32 GetMageLevel() const;
@@ -84,12 +90,17 @@ private:
 	void ServerUseAltar();
 
 	UFUNCTION(Server, Reliable)
+	void ServerEat();
+
+	UFUNCTION(Server, Reliable)
 	void ServerSelectClass(EMageClass NewClass);
 
 	/** Server only. Replaces the abilities with those of the class */
 	void SetMageClass(EMageClass NewClass);
 
 	void RegenerateMana(float DeltaSeconds);
+	void HealFromMeal(float DeltaSeconds);
+	double GetServerTime() const;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float InitialMana = 100.0f;
@@ -104,6 +115,17 @@ private:
 	float ManaPerSecond = 8.0f;
 
 	float PendingManaTime = 0.0f;
+
+	/** Seconds of the last meal that are still to be healed */
+	float MealLeft = 0.0f;
+	float PendingMealTime = 0.0f;
+
+	/** Part of the maximum life that the whole meal recovers */
+	float MealHealing = 0.0f;
+
+	/** In server time. Part of the body, so it resets on death like the other cooldowns */
+	UPROPERTY(Replicated)
+	double NextMealTime = 0.0;
 
 	UPROPERTY(Replicated)
 	EMageClass MageClass = EMageClass::Fire;

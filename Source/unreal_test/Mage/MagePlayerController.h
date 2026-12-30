@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "MageClasses.h"
+#include "MageFood.h"
 #include "MageItems.h"
 #include "MageTrades.h"
 #include "MagePlayerController.generated.h"
@@ -46,8 +47,18 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientFused(bool bWorked, const FMageItem& Main);
 
+	/** Needs a cooking station nearby */
+	UFUNCTION(Server, Reliable)
+	void ServerCook(EMageFood Dish);
+
+	UFUNCTION(Client, Reliable)
+	void ClientFoodFound(EMageFood Food);
+
 	UFUNCTION(Client, Reliable)
 	void ClientItemFound(const FMageItem& Item);
+
+	UFUNCTION(Client, Reliable)
+	void ClientPetFound();
 
 	UFUNCTION(Client, Unreliable)
 	void ClientWarn(const FString& Text);
@@ -55,6 +66,10 @@ public:
 	/** Testing aid, only for the host and never in the final game. In the console: GiveItem Staff Legendary 10 */
 	UFUNCTION(Exec)
 	void GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level);
+
+	/** The same for food. E.g. GiveFood RawChicken 4 */
+	UFUNCTION(Exec)
+	void GiveFood(EMageFood Food, int32 Amount);
 
 	/** Testing aid, never in the final game. Clicks on the name of the closest piece on the ground */
 	UFUNCTION(Exec)
@@ -89,6 +104,7 @@ private:
 	bool ClickLootAt(const FVector2D& Screen);
 
 	void OnInteract();
+	void OnEat();
 	void OnPanelKey(EMagePanel Panel);
 
 	/** Name of the file. It can be changed with -MageSave=Name, e.g. to play as two people on one computer */
@@ -101,7 +117,7 @@ private:
 	/** The progress travels with each player, so the server trusts what they bring */
 	UFUNCTION(Server, Reliable)
 	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
-		const TArray<FMageTradeProgress>& Trades);
+		const TArray<FMageTradeProgress>& Trades, bool bHasPet, const TArray<int32>& Food);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;

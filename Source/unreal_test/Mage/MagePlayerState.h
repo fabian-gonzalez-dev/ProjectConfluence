@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerState.h"
 #include "MageClasses.h"
+#include "MageFood.h"
 #include "MageItems.h"
 #include "MageTrades.h"
 #include "MagePlayerState.generated.h"
@@ -29,7 +30,7 @@ public:
 
 	/** Server only. Puts back what the player had saved on their computer */
 	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
-		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {});
+		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {}, bool bSavedPet = false, const TArray<int32>& SavedFood = {});
 
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
@@ -57,7 +58,29 @@ public:
 	/** Pieces of the bag that can be spent to improve another: same kind and rarity, the lowest levels first */
 	TArray<int32> FindFusionMaterials(int32 MainIndex, bool bMainWorn) const;
 
+	/** Amounts, indexed by EMageFood */
+	const TArray<int32>& GetFood() const { return Food; }
+	int32 GetFood(EMageFood Kind) const { return Food[static_cast<int32>(Kind)]; }
+
+	/** The dish that would be eaten now, or Count if there is none */
+	EMageFood GetNextDish() const;
+
+	bool CanCook(EMageFood Dish) const;
+
+	bool HasPet() const { return bHasPet; }
+
+	bool HasSpace() const { return Bag.ContainsByPredicate([](const FMageItem& Item) { return Item.IsEmpty(); }); }
+
 	// Server only
+	/** False if they cannot carry more */
+	bool AddFood(EMageFood Kind, int32 Amount);
+	bool Cook(EMageFood Dish);
+	/** Spends a dish. False if there is none */
+	bool TakeDish();
+
+	/** Does nothing if they already have it */
+	void UnlockPet();
+
 	/** Roll goes from 0 to 1. Returns whether it worked, or nothing if it could not be tried. The main piece is never lost */
 	TOptional<bool> Fuse(int32 MainIndex, bool bMainWorn, float Roll);
 
@@ -82,6 +105,9 @@ private:
 	TArray<FMageItem> Equipment;
 
 	UPROPERTY(Replicated)
+	TArray<int32> Food;
+
+	UPROPERTY(Replicated)
 	TArray<FMageTradeProgress> Trades;
 
 	UPROPERTY(Replicated, VisibleAnywhere, Category="Mage")
@@ -92,6 +118,9 @@ private:
 
 	UPROPERTY(Replicated)
 	EMageClass MageClass = EMageClass::Fire;
+
+	UPROPERTY(Replicated)
+	bool bHasPet = false;
 
 	UPROPERTY(Replicated)
 	bool bRestored = false;

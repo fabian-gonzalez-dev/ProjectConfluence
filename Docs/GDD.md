@@ -118,14 +118,15 @@ Controls:
 | E | Ultimate |
 | Wheel | Zoom |
 | Left click on the name of a piece on the ground | Pick it up |
-| F | Use the altar or the crafting station |
+| F | Use the altar, the crafting station or the cooking station |
+| R | Eat |
 | I, K, C | Open the inventory, skills or character window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
 
 Interface:
 
 - Bottom left: life and mana, as two spheres that empty.
-- Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana.
+- Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana. Next to them, the food with its key, amount and cooldown.
 - Bottom right: buttons for inventory, skills and character. In the inventory, a click puts a piece on or takes it off, and Shift + right click destroys it.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
@@ -148,13 +149,15 @@ Killing monsters gives experience (XP):
 | Bat | 4 |
 | Goblin thrower | 12 |
 | Armored beetle | 30 |
+| King Slime | 200 |
+| Small slime (called by the king) | 2 |
 
 - Going up a level takes 50 XP times the current level: 50 from 1 to 2, 100 from 2 to 3, and so on. Reaching level 10 takes 2,250 in total.
 - In a group, every living player within 30 m of the monster receives all of its XP: it is not divided.
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag, equipment and secondary skills are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag, equipment, secondary skills, food and pet are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -169,7 +172,7 @@ Yes, secondary skills, inspired by New World: Aeternum. They go up by practicing
 | Skill | How it goes up | Reward | State |
 | --- | --- | --- | --- |
 | Crafting | Fusing equipment, whether it works or not | Better chances of fusing | In the prototype |
-| Cooking | Cooking the ingredients of animals | _Pending_ | Planned |
+| Cooking | Cooking dishes, 15 XP each | Better food: each level adds 1 point to the life it recovers | In the prototype |
 | Mining | _Pending_ | _Pending_ | Planned |
 | Logging | _Pending_ | _Pending_ | Planned |
 | Gathering | _Pending_ | _Pending_ | Planned |
@@ -194,7 +197,7 @@ Only stats. There is one piece per slot, and each slot improves a different stat
 | Accessories | Amulet | Mana recovery | +5 % |
 | Accessories | Life ring | Maximum life | +5 |
 | Accessories | Mana ring | Maximum mana | +5 |
-| Food | _Not in the prototype yet_ | _Pending_ | |
+| Food | The next dish to eat | Recovers life when eaten | |
 
 - The values are multiplied by the rarity, and grow 10 % per level of the piece.
 - Every class uses the same pieces with the same values. The rule that all classes have the same damage and attack speed refers to the values without equipment.
@@ -224,25 +227,31 @@ At the crafting station in the city, next to the path to the portal.
 
 - You choose a main piece, from the bag or worn, and it takes 3 more of the same kind and rarity from the bag, the lowest levels first. Worn pieces are never used as materials.
 - If it works, the main piece goes up one rarity and keeps its level.
-- If it fails, only one of the 3 materials is lost, the one with the lowest level, and the main piece is kept.
+- If it fails, the 3 materials are lost and the main piece is kept.
 - Each crafting level above the first adds 1 point to every chance.
 
 **Will there be pets?**
 
-Yes. A pet follows its owner, does not fight, and picks up their pieces within 10 m. It is obtained by defeating the sub-boss of Hunting Zone 1 for the first time. It is not in the prototype yet.
+Yes. A pet follows its owner, does not fight, and picks up their pieces within 10 m. It is obtained by defeating the King Slime, the sub-boss of Hunting Zone 1, for the first time.
 
-_Pending: design of the sub-boss._
+- It is a little slime with a crown. Nothing can hurt it, and it stays after its owner dies.
+- It also brings the ingredients of animals. If the bag is full, it leaves the pieces on the ground.
 
 **How is food obtained?**
 
-Monsters do not drop it: it is cooked at a station in the city, with ingredients from harmless animals that live in the hunting zones. It is not in the prototype yet.
+Monsters do not drop it: it is cooked at a station in the city, with ingredients from harmless animals that live in the hunting zones.
 
-| Zone | Animal | Ingredient |
-| --- | --- | --- |
-| Hunting Zone 1 | Chicken | Raw chicken |
-| Hunting Zone 1 | Pig | Raw meat |
+| Zone | Animal | Ingredient | Dish (2 ingredients) |
+| --- | --- | --- | --- |
+| Hunting Zone 1 | Chicken | Raw chicken | Roast chicken |
+| Hunting Zone 1 | Pig | Raw meat | Grilled meat |
 
-_Pending: recipes, and what each dish does._
+- Every dish does the same: it recovers 30 % of the maximum life in 5 seconds.
+- Each cooking level above the first adds 1 point, up to 49 % at level 20. What counts is the level when eating.
+- After eating you have to wait 30 seconds to eat again. Like the other cooldowns, it resets on death.
+- R eats a roast chicken, or a grilled meat if there are none. With full life nothing is spent.
+- Animals always drop one ingredient for each player that is near. It is picked up like the pieces.
+- Ingredients and dishes do not take up room in the bag: up to 99 of each can be carried.
 
 **How many rarity levels will items have?**
 
@@ -264,7 +273,8 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 - Each player travels on their own: some can be in the city while others hunt.
 - The hunting zone has its own portal back to the city.
 - The altar where elements are combined is in the city, next to the path to the portal.
-- The crafting station is in the city too, on the other side of the path. A cooking station will come later.
+- The crafting station is in the city too, on the other side of the path.
+- The cooking station is in the city, next to the fountain.
 - Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
@@ -308,6 +318,18 @@ Current values in the prototype (the mage has 100 health and a speed of 500):
 | Goblin thrower | 40 | 260 | Stone that deals 10 every 2 s and can be dodged; stays between 4.5 and 7.5 m away and does not shoot through walls |
 | Armored beetle | 150 | 130 | Charge that deals 25 and pushes: warns in red for 0.8 s, charges in a straight line and rests for 1.5 s |
 
+The King Slime is the sub-boss of Hunting Zone 1:
+
+- It has 1500 health and a speed of 160, and deals 15 per second on contact. Its life is shown at the top of the screen.
+- Every 6 s it jumps on a player within 12 m. A red area of 3.5 m marks where it will land 1.3 s later: 35 damage and a push to whoever is still inside.
+- Each time it loses a quarter of its life it calls 3 small slimes (20 health, 5 damage), which leave when it dies.
+- It is too heavy to be knocked back.
+- If there is nobody within 25 m, it recovers all its life.
+- It lives at the far end of the zone and comes back 5 minutes after dying.
+- It drops 3 uncommon pieces for each player that is near and, the first time, the pet.
+
+Animals live there too, up to 3 chickens (20 health) and 2 pigs (50 health). They never attack, run away for 3 s when they are hurt, and give no XP.
+
 Monsters belong to their hunting zone: they only appear while a player is inside. The first zone keeps up to 2 slimes, 3 bats, 1 goblin and 1 beetle at a time, and replaces the missing ones in random order. They see players up to 25 m away.
 
 **Will there be bosses in the first version?**
@@ -334,5 +356,6 @@ _Pending_
 - Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
 - Zones: the starting city and one hunting zone
 - Enemies: 4 different small monsters
-- Secondary skills: crafting
-- Bosses: none yet; the first one comes with Hunting Zone 2
+- Animals: 2, chicken and pig
+- Secondary skills: crafting and cooking
+- Bosses: one sub-boss, the King Slime; the first boss comes with Hunting Zone 2

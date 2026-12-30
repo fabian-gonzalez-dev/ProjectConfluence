@@ -32,4 +32,10 @@ public:
 
 	UPROPERTY()
 	TArray<FMageTradeProgress> Trades;
+
+	UPROPERTY()
+	bool bHasPet = false;
+
+	UPROPERTY()
+	TArray<int32> Food;
 };

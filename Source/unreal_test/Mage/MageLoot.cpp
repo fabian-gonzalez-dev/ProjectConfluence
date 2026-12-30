@@ -39,9 +39,30 @@ AMageLoot::AMageLoot()
 
 AMageLoot* AMageLoot::Drop(APlayerController* Player, const FMageItem& Item, const FVector& Location)
 {
+	return Drop(Player, Item, EMageFood::Count, Location);
+}
+
+AMageLoot* AMageLoot::Drop(APlayerController* Player, EMageFood Food, const FVector& Location)
+{
+	return Drop(Player, FMageItem(), Food, Location);
+}
+
+FString AMageLoot::GetLabel() const
+{
+	return IsFood() ? MageFood::GetName(Food) : MageItems::GetSlotName(Item.Slot);
+}
+
+FLinearColor AMageLoot::GetColor() const
+{
+	return IsFood() ? MageFood::GetColor() : MageItems::GetColor(Item.Rarity);
+}
+
+AMageLoot* AMageLoot::Drop(APlayerController* Player, const FMageItem& Item, EMageFood Food, const FVector& Location)
+{
 	const FTransform Transform(Location);
 	AMageLoot* Loot = Player->GetWorld()->SpawnActorDeferred<AMageLoot>(StaticClass(), Transform, Player, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	Loot->Item = Item;
+	Loot->Food = Food;
 	Loot->FinishSpawning(Transform);
 	return Loot;
 }
@@ -51,6 +72,7 @@ void AMageLoot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetim
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME_CONDITION(AMageLoot, Item, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(AMageLoot, Food, COND_InitialOnly);
 }
 
 bool AMageLoot::IsForLocalPlayer() const
@@ -64,7 +86,7 @@ void AMageLoot::BeginPlay()
 {
 	Super::BeginPlay();
 
-	const FLinearColor Color = MageItems::GetColor(Item.Rarity);
+	const FLinearColor Color = GetColor();
 	MageVisuals::SetColor(Mesh, Color);
 	MageVisuals::SetColor(Beam, Color);
 	Light->SetLightColor(Color);
@@ -91,16 +113,30 @@ void AMageLoot::PickUp()
 		Player->ClientWarn(TEXT("Too far away"));
 		return;
 	}
-
-	AMagePlayerState* State = Player->GetPlayerState<AMagePlayerState>();
-	if (State && State->AddItem(Item))
-	{
-		Player->ClientItemFound(Item);
-		Destroy();
-	}
-	else
+	if (!Collect())
 	{
 		// Stays here in case there is room later
 		Player->ClientWarn(TEXT("The bag is full"));
 	}
+}
+
+bool AMageLoot::Collect()
+{
+	AMagePlayerController* Player = Cast<AMagePlayerController>(GetOwner());
+	AMagePlayerState* State = Player ? Player->GetPlayerState<AMagePlayerState>() : nullptr;
+	if (!State || !(IsFood() ? State->AddFood(Food, 1) : State->AddItem(Item)))
+	{
+		return false;
+	}
+
+	if (IsFood())
+	{
+		Player->ClientFoodFound(Food);
+	}
+	else
+	{
+		Player->ClientItemFound(Item);
+	}
+	Destroy();
+	return true;
 }
