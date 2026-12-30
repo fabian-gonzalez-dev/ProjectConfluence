@@ -61,7 +61,7 @@ private:
 	TArray<FLinearColor> Colors;
 };
 
-/** Where equipment is fused into a better rarity. An anvil next to a small furnace */
+/** Where equipment goes up a level, or is fused into a better rarity. An anvil next to a small furnace */
 UCLASS()
 class AMageCraftingStation : public AMageStation
 {
@@ -81,6 +81,50 @@ class AMageStashStation : public AMageStation
 public:
 
 	AMageStashStation();
+};
+
+/** Where ore becomes ingots. A furnace with a chimney */
+UCLASS()
+class AMageSmelter : public AMageStation
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageSmelter();
+};
+
+/** Where wood becomes planks. A log on a saw bench */
+UCLASS()
+class AMageWoodshop : public AMageStation
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageWoodshop();
+};
+
+/** Where fiber becomes cloth. A loom */
+UCLASS()
+class AMageLoom : public AMageStation
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageLoom();
+};
+
+/** Where hides become leather. A hide stretched on a frame */
+UCLASS()
+class AMageTannery : public AMageStation
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageTannery();
 };
 
 /** Where ingredients become dishes. A pot over a fire, with a table */

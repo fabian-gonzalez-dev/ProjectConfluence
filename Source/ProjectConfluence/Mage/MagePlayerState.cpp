@@ -22,8 +22,8 @@ void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME(AMagePlayerState, MageClass);
 	DOREPLIFETIME(AMagePlayerState, bRestored);
 	DOREPLIFETIME(AMagePlayerState, Pet);
+	DOREPLIFETIME(AMagePlayerState, Equipment);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Bag, COND_OwnerOnly);
-	DOREPLIFETIME_CONDITION(AMagePlayerState, Equipment, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Stash, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Trades, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Food, COND_OwnerOnly);
@@ -83,7 +83,7 @@ void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageCla
 	for (int32 Index = 0; Index < Equipment.Num() && Index < SavedEquipment.Num(); ++Index)
 	{
 		const FMageItem Item = MageItems::Validate(SavedEquipment[Index]);
-		Equipment[Index] = Item.Slot == static_cast<EMageItemSlot>(Index) ? Item : FMageItem();
+		Equipment[Index] = Item.IsPiece() && Item.Slot == static_cast<EMageItemSlot>(Index) ? Item : FMageItem();
 	}
 	for (int32 Index = 0; Index < Trades.Num() && Index < SavedTrades.Num(); ++Index)
 	{
@@ -192,6 +192,12 @@ int32 AMagePlayerState::GetPower() const
 
 bool AMagePlayerState::AddItem(const FMageItem& Item)
 {
+	if (Item.IsStack())
+	{
+		ForceNetUpdate();
+		return MageItems::AddStack(Bag, Item);
+	}
+
 	const int32 Space = FindSpace(Item, EMageStorage::Bag);
 	if (Space == INDEX_NONE)
 	{
@@ -205,8 +211,13 @@ bool AMagePlayerState::AddItem(const FMageItem& Item)
 
 int32 AMagePlayerState::FindSpace(const FMageItem& Item, EMageStorage Storage) const
 {
-	return Storage == EMageStorage::Equipment ? static_cast<int32>(Item.Slot)
-		: GetStorage(Storage).IndexOfByPredicate([](const FMageItem& Each) { return Each.IsEmpty(); });
+	if (Storage == EMageStorage::Equipment)
+	{
+		return Item.IsPiece() ? static_cast<int32>(Item.Slot) : INDEX_NONE;
+	}
+	const TArray<FMageItem>& Items = GetStorage(Storage);
+	const int32 Stack = Items.IndexOfByPredicate([&Item](const FMageItem& Each) { return Each.StacksWith(Item) && Each.Amount < MageResources::StackSize; });
+	return Stack != INDEX_NONE ? Stack : Items.IndexOfByPredicate([](const FMageItem& Each) { return Each.IsEmpty(); });
 }
 
 bool AMagePlayerState::CanMoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex) const
@@ -220,7 +231,7 @@ bool AMagePlayerState::CanMoveItem(EMageStorage From, int32 FromIndex, EMageStor
 
 	auto Fits = [](const FMageItem& Item, EMageStorage Storage, int32 Index)
 	{
-		return Storage != EMageStorage::Equipment || Item.IsEmpty() || static_cast<int32>(Item.Slot) == Index;
+		return Storage != EMageStorage::Equipment || Item.IsEmpty() || (Item.IsPiece() && static_cast<int32>(Item.Slot) == Index);
 	};
 	return Fits(Source[FromIndex], To, ToIndex) && Fits(Target[ToIndex], From, FromIndex);
 }
@@ -230,6 +241,19 @@ bool AMagePlayerState::MoveItem(EMageStorage From, int32 FromIndex, EMageStorage
 	TArray<FMageItem>& Source = EditStorage(From);
 	if (ToIndex == INDEX_NONE && Source.IsValidIndex(FromIndex))
 	{
+		// A stack may have to be split among several
+		if (Source[FromIndex].IsStack() && From != To)
+		{
+			while (!Source[FromIndex].IsEmpty())
+			{
+				const int32 Space = FindSpace(Source[FromIndex], To);
+				if (Space == INDEX_NONE || !MoveItem(From, FromIndex, To, Space))
+				{
+					return false;
+				}
+			}
+			return true;
+		}
 		ToIndex = FindSpace(Source[FromIndex], To);
 	}
 	if (!HasAuthority() || !CanMoveItem(From, FromIndex, To, ToIndex))
@@ -237,7 +261,22 @@ bool AMagePlayerState::MoveItem(EMageStorage From, int32 FromIndex, EMageStorage
 		return false;
 	}
 
-	Swap(Source[FromIndex], EditStorage(To)[ToIndex]);
+	FMageItem& Moved = Source[FromIndex];
+	FMageItem& Target = EditStorage(To)[ToIndex];
+	if (Moved.StacksWith(Target) && Target.Amount < MageResources::StackSize)
+	{
+		const int32 Joined = FMath::Min(Moved.Amount, MageResources::StackSize - Target.Amount);
+		Target.Amount += Joined;
+		Moved.Amount -= Joined;
+		if (Moved.Amount <= 0)
+		{
+			Moved = FMageItem();
+		}
+	}
+	else
+	{
+		Swap(Moved, Target);
+	}
 	if (From == EMageStorage::Equipment || To == EMageStorage::Equipment)
 	{
 		OnEquipmentChanged();
@@ -247,6 +286,22 @@ bool AMagePlayerState::MoveItem(EMageStorage From, int32 FromIndex, EMageStorage
 		ForceNetUpdate();
 	}
 	return true;
+}
+
+bool AMagePlayerState::MoveAllItems(EMageStorage From, EMageStorage To)
+{
+	if (!HasAuthority() || From == To || From == EMageStorage::Equipment || To == EMageStorage::Equipment)
+	{
+		return false;
+	}
+
+	// Without spaces left, a stack may still fit in another one
+	bool bAll = true;
+	for (int32 Index = 0; Index < GetStorage(From).Num(); ++Index)
+	{
+		bAll &= GetStorage(From)[Index].IsEmpty() || MoveItem(From, Index, To);
+	}
+	return bAll;
 }
 
 void AMagePlayerState::SortItems(EMageStorage Storage)
@@ -275,7 +330,7 @@ bool AMagePlayerState::IsFusionMaterial(int32 MainIndex, bool bMainWorn, int32 B
 		return false;
 	}
 	const FMageItem& Material = Bag[BagIndex];
-	return !Material.IsEmpty() && Material.Slot == From[MainIndex].Slot && Material.Rarity == From[MainIndex].Rarity;
+	return Material.IsPiece() && Material.Slot == From[MainIndex].Slot && Material.Rarity == From[MainIndex].Rarity && Material.Tier == From[MainIndex].Tier;
 }
 
 bool AMagePlayerState::CanFuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials) const
@@ -315,6 +370,67 @@ TOptional<bool> AMagePlayerState::Fuse(int32 MainIndex, bool bMainWorn, const TA
 	}
 	OnEquipmentChanged();
 	return bWorked;
+}
+
+bool AMagePlayerState::CanLevelUpItem(int32 Index, bool bWorn) const
+{
+	const TArray<FMageItem>& From = bWorn ? Equipment : Bag;
+	return From.IsValidIndex(Index) && MageItems::CanLevelUp(From[Index])
+		&& CountResource(MageItems::GetMaterial(From[Index].Slot), From[Index].Tier) >= MageItems::GetLevelUpCost(From[Index].Level);
+}
+
+bool AMagePlayerState::LevelUpItem(int32 Index, bool bWorn)
+{
+	if (!HasAuthority() || !CanLevelUpItem(Index, bWorn))
+	{
+		return false;
+	}
+
+	FMageItem& Item = (bWorn ? Equipment : Bag)[Index];
+	MageItems::TakeResource(Bag, MageItems::GetMaterial(Item.Slot), Item.Tier, MageItems::GetLevelUpCost(Item.Level));
+	Item = MageItems::GetLeveledUp(Item);
+	OnEquipmentChanged();
+	return true;
+}
+
+bool AMagePlayerState::CanRefine(EMageTrade Refining, int32 Tier) const
+{
+	const EMageResource Refined = MageResources::GetRefined(Refining);
+	if (Refined == EMageResource::Count || CountResource(MageResources::GetRaw(Refining), Tier) < MageResources::RawPerTry)
+	{
+		return false;
+	}
+
+	// What is spent may leave the space that the result needs
+	TArray<FMageItem> Copy = Bag;
+	return MageItems::TakeResource(Copy, MageResources::GetRaw(Refining), Tier, MageResources::RawPerTry)
+		&& MageItems::AddStack(Copy, FMageItem::MakeStack(Refined, Tier, 1));
+}
+
+TOptional<bool> AMagePlayerState::Refine(EMageTrade Refining, int32 Tier, float Roll)
+{
+	if (!HasAuthority() || !CanRefine(Refining, Tier))
+	{
+		return {};
+	}
+
+	const bool bWorked = Roll < MageResources::GetRefiningChance(GetTrade(Refining).Level);
+	MageItems::TakeResource(Bag, MageResources::GetRaw(Refining), Tier, MageResources::RawPerTry);
+	if (bWorked)
+	{
+		MageItems::AddStack(Bag, FMageItem::MakeStack(MageResources::GetRefined(Refining), Tier, 1));
+	}
+	AddTradeExperience(Refining, MageResources::RefiningExperience);
+	return bWorked;
+}
+
+void AMagePlayerState::AddTradeExperience(EMageTrade Trade, int32 Amount)
+{
+	if (HasAuthority() && Trade < EMageTrade::Count)
+	{
+		Trades[static_cast<int32>(Trade)].Add(Amount);
+		ForceNetUpdate();
+	}
 }
 
 void AMagePlayerState::OnEquipmentChanged()

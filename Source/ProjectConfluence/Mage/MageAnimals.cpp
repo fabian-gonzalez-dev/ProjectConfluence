@@ -6,6 +6,7 @@
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageLoot.h"
+#include "MageResourceNode.h"
 #include "MageVisuals.h"
 
 AMageAnimal::AMageAnimal()
@@ -62,12 +63,24 @@ void AMageAnimal::DropLoot(const AMageCharacter* Player) const
 {
 	if (APlayerController* Looter = Player->GetController<APlayerController>())
 	{
-		AMageLoot::Drop(Looter, Ingredient, GetActorLocation() - FVector(0.0f, 0.0f, GetSimpleCollisionHalfHeight()));
+		AMageLoot::Drop(Looter, Ingredient, GetFeetLocation());
 	}
+}
+
+void AMageAnimal::OnDied()
+{
+	Super::OnDied();
+
+	const FTransform Transform(FRotator(0.0f, GetActorRotation().Yaw, 0.0f), GetFeetLocation());
+	AMageCarcass* Carcass = GetWorld()->SpawnActorDeferred<AMageCarcass>(AMageCarcass::StaticClass(), Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	Carcass->Animal = GetClass();
+	Carcass->Tier = Tier;
+	Carcass->FinishSpawning(Transform);
 }
 
 AMageChicken::AMageChicken()
 {
+	KindName = TEXT("Chicken");
 	InitialHealth = 20.0f;
 	InitialMoveSpeed = 180.0f;
 	Ingredient = EMageFood::RawChicken;
@@ -86,6 +99,7 @@ AMageChicken::AMageChicken()
 
 AMagePig::AMagePig()
 {
+	KindName = TEXT("Pig");
 	InitialHealth = 50.0f;
 	InitialMoveSpeed = 140.0f;
 	Ingredient = EMageFood::RawMeat;

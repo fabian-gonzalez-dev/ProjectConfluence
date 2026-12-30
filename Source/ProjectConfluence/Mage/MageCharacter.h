@@ -6,9 +6,11 @@
 #include "MageClasses.h"
 #include "MageCharacter.generated.h"
 
+class AMageResourceNode;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
+class UMageOutfit;
 class USpringArmComponent;
 struct FInputActionValue;
 
@@ -53,6 +55,18 @@ public:
 	/** Seconds until it is possible to eat again */
 	float GetMealCooldown() const;
 
+	/** Server only. It takes a while, and moving or casting interrupts it */
+	void StartGathering(AMageResourceNode* Node);
+	void StopGathering();
+
+	/** What is being gathered, or null. Only its owner and the server know it */
+	const AMageResourceNode* GetGathering() const { return Gathering; }
+	/** From 0 to 1 */
+	float GetGatheringProgress() const;
+
+	/** Shared by all the computers */
+	double GetServerTime() const;
+
 	virtual float GetItemBonus(EMageItemSlot Slot) const override;
 
 	int32 GetMageLevel() const;
@@ -78,6 +92,10 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TObjectPtr<UCameraComponent> Camera;
 
+	/** What it wears, on its body */
+	UPROPERTY(VisibleAnywhere, Category="Mage")
+	TObjectPtr<UMageOutfit> Outfit;
+
 private:
 
 	void CreateInput();
@@ -100,7 +118,7 @@ private:
 
 	void RegenerateMana(float DeltaSeconds);
 	void HealFromMeal(float DeltaSeconds);
-	double GetServerTime() const;
+	void UpdateGathering();
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float InitialMana = 100.0f;
@@ -126,6 +144,19 @@ private:
 	/** In server time. Part of the body, so it resets on death like the other cooldowns */
 	UPROPERTY(Replicated)
 	double NextMealTime = 0.0;
+
+	UPROPERTY(Replicated)
+	TObjectPtr<AMageResourceNode> Gathering;
+
+	/** In server time */
+	UPROPERTY(Replicated)
+	double GatheringStart = 0.0;
+
+	UPROPERTY(Replicated)
+	double GatheringEnd = 0.0;
+
+	/** Where it was standing, to notice when it moves */
+	FVector GatheringPlace = FVector::ZeroVector;
 
 	UPROPERTY(Replicated)
 	EMageClass MageClass = EMageClass::Fire;

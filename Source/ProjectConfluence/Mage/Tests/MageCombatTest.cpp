@@ -34,11 +34,13 @@
 #include "MageItems.h"
 #include "MageKingSlime.h"
 #include "MageLoot.h"
+#include "MageOutfit.h"
 #include "MagePet.h"
 #include "MagePlayerController.h"
 #include "MagePlayerState.h"
 #include "MagePortal.h"
 #include "MageProjectile.h"
+#include "MageResourceNode.h"
 #include "MageSlam.h"
 #include "MageSpikes.h"
 #include "MageStation.h"
@@ -1156,10 +1158,11 @@ bool FMageLootTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Until there is room"), Test.Count<AMageLoot>(), 0);
 
 	// Monsters: each player rolls separately
+	States[0]->AddExperience(100000, 10);
 	for (int32 Index = 0; Index < 400; ++Index)
 	{
 		AMageSlime* Slime = Test.Spawn<AMageSlime>(FVector(0.0f, 1000.0f, 0.0f));
-		Slime->MaxPlayerLevel = 1;
+		Slime->Tier = 2;
 		MageCombat::ApplyDamage(nullptr, Slime, 1000.0f);
 	}
 	int32 Drops[2] = {};
@@ -1167,7 +1170,7 @@ bool FMageLootTest::RunTest(const FString& Parameters)
 	{
 		++Drops[Drop->GetOwner() == Players[1]];
 		TestTrue(TEXT("At most uncommon"), Drop->GetItem().Rarity <= EMageRarity::Uncommon);
-		TestEqual(TEXT("Not above the level of the zone"), Drop->GetItem().Level, 1);
+		TestTrue(TEXT("Level 1, of the tier of the zone"), Drop->GetItem().Level == 1 && Drop->GetItem().Tier == 2);
 	}
 	// 120 expected for each. The margin makes a failure by chance practically impossible
 	for (const int32 Each : Drops)
@@ -1248,6 +1251,31 @@ bool FMageFusionTest::RunTest(const FString& Parameters)
 	HUD->ChoosePiece(INDEX_NONE, false);
 	TestTrue(TEXT("Without a main one there are no materials"), HUD->GetMaterials() == Nothing);
 
+	// To upgrade it is one piece and its resource
+	State->AddItem(FMageItem::MakeStack(EMageResource::Ingot, 1, 10));
+	State->AddItem(FMageItem::MakeStack(EMageResource::Planks, 1, 10));
+	const int32 Ingots = State->GetBag().IndexOfByPredicate([](const FMageItem& Item) { return Item.IsStack() && Item.Resource == EMageResource::Ingot; });
+	const int32 Planks = State->GetBag().IndexOfByPredicate([](const FMageItem& Item) { return Item.IsStack() && Item.Resource == EMageResource::Planks; });
+	HUD->TogglePanel(EMagePanel::Upgrade);
+	HUD->PlacePiece(Ingots, false);
+	TestFalse(TEXT("First the piece"), HUD->IsResourcePlaced());
+	HUD->PlacePiece(0, false);
+	HUD->PlacePiece(Planks, false);
+	TestTrue(TEXT("Not another resource"), HUD->GetMainIndex() == 0 && !HUD->IsResourcePlaced());
+	HUD->PlacePiece(Ingots, false);
+	TestTrue(TEXT("Its resource"), HUD->GetMainIndex() == 0 && HUD->IsResourcePlaced());
+	HUD->PlacePiece(Ingots, false);
+	TestFalse(TEXT("Taken out"), HUD->IsResourcePlaced());
+	HUD->PlacePiece(Ingots, false);
+	HUD->PlacePiece(1, false);
+	TestTrue(TEXT("Another piece takes its place"), HUD->GetMainIndex() == 1 && !HUD->IsResourcePlaced());
+	HUD->TogglePanel(EMagePanel::Fusion);
+	TestTrue(TEXT("The piece stays in the other tab"), HUD->GetMainIndex() == 1 && HUD->GetMaterials() == Nothing);
+	HUD->ClosePanel();
+	TestEqual(TEXT("But not after closing"), HUD->GetMainIndex(), static_cast<int32>(INDEX_NONE));
+	State->DestroyItem(Ingots);
+	State->DestroyItem(Planks);
+
 	// The server checks the station and that the pieces are the ones the player saw
 	const TArray<int32> Materials = { 2, 5, 6 };
 	const TArray<FMageItem> Spent = { State->GetBag()[2], State->GetBag()[5], State->GetBag()[6] };
@@ -1317,12 +1345,13 @@ bool FMageEquipmentTest::RunTest(const FString& Parameters)
 	const UMageAttributeSet* Attributes = Mage->GetAttributes();
 
 	// Legendary of level 1: four times the base value
-	const auto Wear = [&](EMageItemSlot Slot, EMageRarity Rarity = EMageRarity::Legendary, int32 Level = 1)
+	const auto Wear = [&](EMageItemSlot Slot, EMageRarity Rarity = EMageRarity::Legendary, int32 Level = 1, int32 Tier = 1)
 	{
 		FMageItem Item;
 		Item.Slot = Slot;
 		Item.Rarity = Rarity;
 		Item.Level = Level;
+		Item.Tier = Tier;
 		State->AddItem(Item);
 		State->MoveItem(EMageStorage::Bag, State->GetBag().IndexOfByKey(Item), EMageStorage::Equipment);
 	};
@@ -1368,12 +1397,30 @@ bool FMageEquipmentTest::RunTest(const FString& Parameters)
 	TestTrue(FString::Printf(TEXT("Hat: critical hits (%d of 1000)"), Criticals), Criticals > 35 && Criticals < 140);
 
 	// Changing one for another, and taking it off
-	Wear(EMageItemSlot::LifeRing, EMageRarity::Common, 11);
+	// A tier is worth ten levels
+	Wear(EMageItemSlot::LifeRing, EMageRarity::Common, 1, 2);
 	TestEqual(TEXT("The new one counts"), Attributes->GetMaxHealth(), 110.0f);
 	TestTrue(TEXT("The old one is back in the bag"), State->GetBag()[0].Rarity == EMageRarity::Legendary && State->GetBag()[0].Slot == EMageItemSlot::LifeRing);
 	State->MoveItem(EMageStorage::Equipment, static_cast<int32>(EMageItemSlot::LifeRing), EMageStorage::Bag);
 	TestEqual(TEXT("Without it"), Attributes->GetMaxHealth(), 100.0f);
 	TestTrue(TEXT("Its space is empty"), State->GetEquipment()[static_cast<int32>(EMageItemSlot::LifeRing)].IsEmpty());
+
+	// On the body
+	const UMageOutfit* Outfit = Mage->FindComponentByClass<UMageOutfit>();
+	Test.Advance(0.1f);
+	for (const EMageItemSlot Slot : { EMageItemSlot::Staff, EMageItemSlot::Grimoire, EMageItemSlot::Hat, EMageItemSlot::Robe, EMageItemSlot::Gloves, EMageItemSlot::Boots })
+	{
+		TestTrue(FString::Printf(TEXT("%s: seen on the body"), *MageItems::GetSlotName(Slot)), Outfit->CountParts(Slot) > 0);
+	}
+	TestEqual(TEXT("Accessories are not seen"), Outfit->CountParts(EMageItemSlot::Amulet), 0);
+	const int32 HatParts = Outfit->CountParts(EMageItemSlot::Hat);
+	Wear(EMageItemSlot::Hat, EMageRarity::Common);
+	Test.Advance(0.1f);
+	TestEqual(TEXT("Another hat replaces the one on the head"), Outfit->CountParts(EMageItemSlot::Hat), HatParts);
+	State->MoveItem(EMageStorage::Equipment, static_cast<int32>(EMageItemSlot::Hat), EMageStorage::Bag);
+	Test.Advance(0.1f);
+	TestEqual(TEXT("Without a hat"), Outfit->CountParts(EMageItemSlot::Hat), 0);
+	Wear(EMageItemSlot::Hat);
 
 	// Indices sent by a client may be anything
 	State->MoveItem(EMageStorage::Bag, -1, EMageStorage::Equipment);
@@ -1386,13 +1433,15 @@ bool FMageEquipmentTest::RunTest(const FString& Parameters)
 	// From the file of the player
 	AMagePlayerState* Saved = Test.World->SpawnActor<AMagePlayerState>();
 	TArray<FMageItem> Broken = State->GetEquipment();
-	Broken[0].Level = 5000;
+	Broken[0].Tier = 5000;
+	Broken[3].Level = 5000;
 	Broken[1].Slot = EMageItemSlot::Staff;
 	Broken[2].Rarity = static_cast<EMageRarity>(77);
 	Broken.SetNum(50);
 	Saved->Restore(1, 0, EMageClass::Fire, State->GetBag(), Broken);
 	TestTrue(TEXT("Impossible pieces are ignored"), Saved->GetEquipment()[0].IsEmpty() && Saved->GetEquipment()[1].IsEmpty() && Saved->GetEquipment()[2].IsEmpty());
-	TestTrue(TEXT("The good ones are kept"), Saved->GetEquipment()[3] == State->GetEquipment()[3] && Saved->GetBag() == State->GetBag());
+	TestTrue(TEXT("The good ones are kept"), Saved->GetEquipment()[4] == State->GetEquipment()[4] && Saved->GetBag() == State->GetBag());
+	TestEqual(TEXT("Too high a level is brought down"), Saved->GetEquipment()[3].Level, MageItems::MaxLevel);
 	TestEqual(TEXT("And no extra space"), Saved->GetEquipment().Num(), MageItems::SlotCount);
 	return true;
 }
@@ -1408,10 +1457,10 @@ bool FMageStashTest::RunTest(const FString& Parameters)
 	Player->PlayerState = State;
 	Player->Possess(Mage);
 
-	auto Make = [](EMageItemSlot Slot, int32 Level) { FMageItem Item; Item.Slot = Slot; Item.Level = Level; return Item; };
+	auto Make = [](EMageItemSlot Slot, int32 Level, int32 Tier = 1) { FMageItem Item; Item.Slot = Slot; Item.Level = Level; Item.Tier = Tier; return Item; };
 	const FMageItem Hat = Make(EMageItemSlot::Hat, 1);
 	const FMageItem Ring = Make(EMageItemSlot::LifeRing, 1);
-	const FMageItem BetterRing = Make(EMageItemSlot::LifeRing, 11);
+	const FMageItem BetterRing = Make(EMageItemSlot::LifeRing, 1, 2);
 	const int32 RingSlot = static_cast<int32>(EMageItemSlot::LifeRing);
 	State->AddItem(Hat);
 	State->AddItem(Ring);
@@ -1461,9 +1510,9 @@ bool FMageStashTest::RunTest(const FString& Parameters)
 	const TArray<FMageItem> Expected = {
 		MakeRare(EMageItemSlot::Staff, EMageRarity::Common, 1),
 		MakeRare(EMageItemSlot::Hat, EMageRarity::Epic, 2),
-		MakeRare(EMageItemSlot::Hat, EMageRarity::Common, 30),
+		MakeRare(EMageItemSlot::Hat, EMageRarity::Common, 9),
 		MakeRare(EMageItemSlot::Hat, EMageRarity::Common, 4),
-		MakeRare(EMageItemSlot::ManaRing, EMageRarity::Legendary, 50) };
+		MakeRare(EMageItemSlot::ManaRing, EMageRarity::Legendary, 10) };
 	TArray<FMageItem> Mixed;
 	Mixed.SetNum(MageItems::StashSize);
 	const int32 Places[] = { 60, 99, 3, 41, 0 };
@@ -1499,6 +1548,33 @@ bool FMageStashTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Next to it"), State->GetStash()[0] == BetterRing);
 	State->MoveItem(EMageStorage::Stash, 0, EMageStorage::Stash, 39);
 
+	// Everything at once
+	auto Count = [](const TArray<FMageItem>& Items) { int32 Used = 0; for (const FMageItem& Item : Items) { Used += Item.IsEmpty() ? 0 : 1; } return Used; };
+	const TArray<FMageItem> BagBefore = State->GetBag();
+	const TArray<FMageItem> StashBefore = State->GetStash();
+	const TArray<FMageItem> WornBefore = State->GetEquipment();
+	const int32 InBag = Count(BagBefore);
+	const int32 InStash = Count(StashBefore);
+	Station->SetActorLocation(FVector(5000.0f, 0.0f, 0.0f));
+	Player->ServerMoveAllItems_Implementation(true);
+	TestTrue(TEXT("Not everything from far away"), InBag > 0 && State->GetBag() == BagBefore);
+	Station->SetActorLocation(FVector(200.0f, 0.0f, 0.0f));
+	Player->ServerMoveAllItems_Implementation(true);
+	TestTrue(TEXT("Everything stored"), Count(State->GetBag()) == 0 && Count(State->GetStash()) == InBag + InStash);
+	Player->ServerMoveAllItems_Implementation(false);
+	TestTrue(TEXT("Everything taken"), Count(State->GetBag()) == InBag + InStash && Count(State->GetStash()) == 0);
+	TestTrue(TEXT("What is worn stays"), State->GetEquipment() == WornBefore);
+
+	TArray<FMageItem> Many;
+	Many.Init(Ring, MageItems::StashSize);
+	AMagePlayerState* Crowded = Test.World->SpawnActor<AMagePlayerState>();
+	Crowded->Restore(1, 0, EMageClass::Fire, { Hat }, {}, {}, {}, {}, EMagePetKind::LittleSlime, Many);
+	TestFalse(TEXT("Not all fit in the bag"), Crowded->MoveAllItems(EMageStorage::Stash, EMageStorage::Bag));
+	TestTrue(TEXT("The rest stays"), Crowded->GetBag()[0] == Hat && Count(Crowded->GetBag()) == MageItems::BagSize
+		&& Count(Crowded->GetStash()) == MageItems::StashSize - MageItems::BagSize + 1);
+
+	State->MoveItem(EMageStorage::Bag, State->GetBag().Find(BetterRing), EMageStorage::Stash, 39);
+
 	// Full: nothing is lost
 	while (State->HasSpace())
 	{
@@ -1532,8 +1608,13 @@ bool FMageInteractTest::RunTest(const FString& Parameters)
 	AMageStation* Stations[] = {
 		Test.World->SpawnActor<AMageCraftingStation>(Near, FRotator::ZeroRotator),
 		Test.World->SpawnActor<AMageStashStation>(Near, FRotator::ZeroRotator),
-		Test.World->SpawnActor<AMageCookingStation>(Near, FRotator::ZeroRotator) };
-	const EMagePanel Panels[] = { EMagePanel::Fusion, EMagePanel::Stash, EMagePanel::Cooking };
+		Test.World->SpawnActor<AMageCookingStation>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageSmelter>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageWoodshop>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageLoom>(Near, FRotator::ZeroRotator),
+		Test.World->SpawnActor<AMageTannery>(Near, FRotator::ZeroRotator) };
+	const EMagePanel Panels[] = { EMagePanel::Upgrade, EMagePanel::Stash, EMagePanel::Cooking,
+		EMagePanel::Smelting, EMagePanel::Woodworking, EMagePanel::Weaving, EMagePanel::Leatherworking };
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Stations); ++Index)
 	{
 		const FString Name = Stations[Index]->GetLabel();
@@ -1544,6 +1625,13 @@ bool FMageInteractTest::RunTest(const FString& Parameters)
 		TestTrue(Name + TEXT(": closes"), HUD->ClosePanel() && HUD->GetPanel() == EMagePanel::None);
 	}
 	TestFalse(TEXT("Nothing left to close"), HUD->ClosePanel());
+
+	// The other tab of the crafting station
+	Player->Interact(Stations[0]);
+	HUD->TogglePanel(EMagePanel::Fusion);
+	Player->Interact(Stations[0]);
+	TestTrue(TEXT("A click does not leave the tab"), HUD->GetPanel() == EMagePanel::Fusion);
+	TestTrue(TEXT("It also closes"), HUD->ClosePanel() && HUD->GetPanel() == EMagePanel::None);
 
 	// From far away it walks there, around whatever is in the way
 	AMageStation* Stash = Stations[1];
@@ -1575,6 +1663,275 @@ bool FMageInteractTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Walks to the altar without using it"), Altar->IsInReach(Mage) && Mage->GetMageClass() == EMageClass::Water);
 	Player->Interact(Altar);
 	TestTrue(TEXT("Uses it with another click"), Mage->GetMageClass() == EMageClass::Ice);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageGatheringTest, "Mage.Gathering", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageGatheringTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	Test.AddFloor();
+	AMageCharacter* Mages[2];
+	AMagePlayerState* States[2];
+	AMagePlayerController* Players[2];
+	for (int32 Index = 0; Index < 2; ++Index)
+	{
+		Mages[Index] = Test.SpawnWalking<AMageCharacter>(0.0f, 200.0f * Index);
+		States[Index] = Test.World->SpawnActor<AMagePlayerState>();
+		Players[Index] = Test.World->SpawnActor<AMagePlayerController>();
+		Players[Index]->SetAsLocalPlayerController();
+		Players[Index]->PlayerState = States[Index];
+		Players[Index]->Possess(Mages[Index]);
+	}
+	const auto Has = [&](int32 Index, EMageResource Resource, int32 Tier = 1) { return States[Index]->CountResource(Resource, Tier); };
+
+	// Each kind gives its own resource and teaches its own skill
+	const TSubclassOf<AMageResourceNode> Kinds[] = { AMageOreVein::StaticClass(), AMageTree::StaticClass(), AMageFiberPlant::StaticClass(), AMageCarcass::StaticClass() };
+	const EMageTrade Trades[] = { EMageTrade::Mining, EMageTrade::Logging, EMageTrade::Harvesting, EMageTrade::Skinning };
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		AMageResourceNode* Node = Test.World->SpawnActor<AMageResourceNode>(Kinds[Index], FVector(180.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+		Players[0]->ServerGather_Implementation(Node);
+		Test.Advance(2.5f);
+		TestEqual(Node->GetLabel() + TEXT(": not yet"), Has(0, static_cast<EMageResource>(Index)), 0);
+		Test.Advance(1.0f);
+		TestEqual(Node->GetLabel() + TEXT(": two"), Has(0, static_cast<EMageResource>(Index)), 2);
+		TestEqual(Node->GetLabel() + TEXT(": teaches"), States[0]->GetTrade(Trades[Index]).Experience, MageResources::GatheringExperience);
+		Node->Destroy();
+	}
+
+	// Empty only for whoever used it, and for a while
+	AMageOreVein* Vein = Test.World->SpawnActor<AMageOreVein>(FVector(180.0f, 100.0f, 0.0f), FRotator::ZeroRotator);
+	Players[0]->ServerGather_Implementation(Vein);
+	Test.Advance(3.2f);
+	TestTrue(TEXT("Empty for one"), Has(0, EMageResource::Ore) == 4 && !Vein->IsReadyFor(Mages[0]));
+	TestTrue(TEXT("Full for the other"), Vein->IsReadyFor(Mages[1]));
+	Players[0]->ServerGather_Implementation(Vein);
+	TestNull(TEXT("Nothing to gather"), Mages[0]->GetGathering());
+	Players[1]->ServerGather_Implementation(Vein);
+	Test.Advance(3.2f);
+	TestEqual(TEXT("Also for the other"), Has(1, EMageResource::Ore), 2);
+	Test.Advance(58.0f);
+	TestTrue(TEXT("Full again"), Vein->IsReadyFor(Mages[0]));
+
+	// What interrupts it
+	const FVector Place = Mages[0]->GetActorLocation();
+	Players[0]->ServerGather_Implementation(Vein);
+	Test.Advance(1.0f);
+	TestTrue(TEXT("Half way"), Mages[0]->GetGatheringProgress() > 0.25f && Mages[0]->GetGatheringProgress() < 0.45f);
+	Players[0]->ServerGather_Implementation(Vein);
+	TestTrue(TEXT("Another click does not start over"), Mages[0]->GetGatheringProgress() > 0.25f);
+	Mages[0]->SetActorLocation(Place + FVector(0.0f, 90.0f, 0.0f));
+	Test.Advance(3.0f);
+	TestEqual(TEXT("Moving"), Has(0, EMageResource::Ore), 4);
+	Mages[0]->SetActorLocation(Place);
+	Players[0]->ServerGather_Implementation(Vein);
+	Test.Advance(1.0f);
+	TestTrue(TEXT("It can cast"), Mages[0]->ActivateSlot(EMageAbilitySlot::Basic));
+	TestNull(TEXT("Casting"), Mages[0]->GetGathering());
+	Mages[0]->SetActorLocation(Place + FVector(-1000.0f, 0.0f, 0.0f));
+	Players[0]->ServerGather_Implementation(Vein);
+	TestNull(TEXT("Not from far away"), Mages[0]->GetGathering());
+
+	// By clicking it walks there, although it is solid, and starts on arrival
+	Players[0]->ClientSetHUD_Implementation(AMageHUD::StaticClass());
+	Players[0]->Interact(Vein);
+	Test.Advance(7.0f);
+	TestEqual(TEXT("Walks and gathers"), Has(0, EMageResource::Ore), 6);
+
+	// A full bag loses nothing
+	FMageItem Hat;
+	Hat.Slot = EMageItemSlot::Hat;
+	Hat.Level = 1;
+	while (States[1]->HasSpace()) { States[1]->AddItem(Hat); }
+	AMageTree* Tree = Test.World->SpawnActor<AMageTree>(Mages[1]->GetActorLocation() * FVector(1.0, 1.0, 0.0) + FVector(0.0f, 180.0f, 0.0f), FRotator::ZeroRotator);
+	Players[1]->ServerGather_Implementation(Tree);
+	TestTrue(TEXT("No room"), !Mages[1]->GetGathering() && Tree->IsReadyFor(Mages[1]));
+
+	// Levels help
+	TestTrue(TEXT("Faster"), FMath::IsNearlyEqual(MageResources::GetGatheringTime(11), 2.0f, 0.001f) && MageResources::GetGatheringTime(FMageTradeProgress::MaxLevel) > 1.0f);
+	States[0]->AddTradeExperience(EMageTrade::Mining, 1000000);
+	AMageOreVein* Deep = Test.World->SpawnActor<AMageOreVein>(Mages[0]->GetActorLocation() * FVector(1.0, 1.0, 0.0), FRotator::ZeroRotator);
+	Deep->Tier = 2;
+	TestTrue(TEXT("One more, of its tier"), Deep->Gather(Mages[0], 0.94f) && Has(0, EMageResource::Ore, 2) == 3);
+	TestFalse(TEXT("Once"), Deep->Gather(Mages[0], 0.0f));
+
+	// Animals leave a carcass of the tier of their zone
+	AMagePig* Pig = Test.SpawnWalking<AMagePig>(2000.0f, 0.0f);
+	Pig->Tier = 3;
+	MageCombat::ApplyDamage(nullptr, Pig, 1000.0f);
+	TestEqual(TEXT("One carcass"), Test.Count<AMageCarcass>(), 1);
+	AMageCarcass* Carcass = *TActorIterator<AMageCarcass>(Test.World);
+	TestTrue(FString::Printf(TEXT("Where it died (tier %d, height %.1f)"), Carcass->Tier, Carcass->GetActorLocation().Z), Carcass->Tier == 3 && FMath::Abs(Carcass->GetActorLocation().Z) < 15.0);
+	const FBox Lying = Carcass->GetComponentsBoundingBox(true);
+	TestTrue(TEXT("It is the pig, resting on the ground"), Carcass->GetLabel() == TEXT("Dead Pig") && Lying.GetSize().X > 100.0 && FMath::Abs(Lying.Min.Z) < 15.0);
+	const int32 HidesBefore = Has(0, EMageResource::Hide, 3);
+	Mages[0]->SetActorLocation(Carcass->GetActorLocation() + FVector(-150.0f, 0.0f, 100.0f));
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Killing it gives no hides"), HidesBefore, 0);
+	Players[0]->Interact(Carcass);
+	Test.Advance(4.0f);
+	TestTrue(TEXT("Skinning it does"), Has(0, EMageResource::Hide, 3) >= 2 && !Carcass->IsReadyFor(Mages[0]) && Carcass->IsReadyFor(Mages[1]));
+
+	// In their zone, on the floor, apart from each other and not where the king lives
+	FTestWorld Hunt;
+	Hunt.AddFloor();
+	AMageHuntingZone* Zone = Hunt.World->SpawnActor<AMageHuntingZone>(FVector::ZeroVector, FRotator::ZeroRotator);
+	Zone->Tier = 2;
+	Hunt.Advance(8.0f);
+	TestEqual(TEXT("All of them, with nobody inside"), Hunt.Count<AMageResourceNode>(), 15);
+	TestEqual(TEXT("Five of each"), Hunt.Count<AMageTree>(), 5);
+	for (const AMageResourceNode* Node : TActorRange<AMageResourceNode>(Hunt.World))
+	{
+		TestTrue(TEXT("In a good place"), Zone->Contains(Node->GetActorLocation()) && FMath::Abs(Node->GetActorLocation().Z) < 1.0
+			&& FVector::Dist2D(Node->GetActorLocation(), Zone->BossOffset) >= 600.0 && Node->Tier == 2);
+		for (const AMageResourceNode* Other : TActorRange<AMageResourceNode>(Hunt.World))
+		{
+			TestTrue(TEXT("Apart"), Node == Other || FVector::Dist2D(Node->GetActorLocation(), Other->GetActorLocation()) >= 400.0);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageResourcesTest, "Mage.Resources", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageResourcesTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Possess(Mage);
+	const auto Stack = [](EMageResource Resource, int32 Amount, int32 Tier = 1) { return FMageItem::MakeStack(Resource, Tier, Amount); };
+	const auto Used = [State] { int32 Total = 0; for (const FMageItem& Item : State->GetBag()) { Total += !Item.IsEmpty(); } return Total; };
+	const auto Piece = [](EMageItemSlot Slot, int32 Level = 1, int32 Tier = 1) { FMageItem Item; Item.Slot = Slot; Item.Level = Level; Item.Tier = Tier; return Item; };
+
+	// Stacks of 50
+	State->AddItem(Stack(EMageResource::Ore, 30));
+	State->AddItem(Stack(EMageResource::Ore, 30));
+	TestTrue(TEXT("Fills one before using another"), State->GetBag()[0].Amount == 50 && State->GetBag()[1].Amount == 10 && Used() == 2);
+	State->AddItem(Stack(EMageResource::Ore, 5, 2));
+	TestTrue(TEXT("Tiers are not mixed"), Used() == 3 && State->CountResource(EMageResource::Ore, 1) == 60 && State->CountResource(EMageResource::Ore, 2) == 5);
+	TestFalse(TEXT("Cannot be worn"), State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Equipment));
+	for (int32 Slot = 0; Slot < MageItems::SlotCount; ++Slot)
+	{
+		TestFalse(TEXT("Nor by force"), State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Equipment, Slot));
+	}
+	TestEqual(TEXT("Worth nothing"), MageItems::GetPower(State->GetBag()[0]), 0);
+
+	// Moving them
+	State->MoveItem(EMageStorage::Bag, 1, EMageStorage::Bag, 9);
+	State->AddItem(Stack(EMageResource::Ore, 45));
+	TestTrue(TEXT("The one that is not full, wherever it is"), State->GetBag()[9].Amount == 50 && State->GetBag()[1].Amount == 5);
+	State->MoveItem(EMageStorage::Bag, 9, EMageStorage::Stash, 3);
+	State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Bag, 1);
+	TestTrue(TEXT("Dropping one on another fills it"), State->GetBag()[1].Amount == 50 && State->GetBag()[0].Amount == 5);
+	State->MoveItem(EMageStorage::Bag, 0, EMageStorage::Bag, 2);
+	TestTrue(TEXT("Different ones change places"), State->GetBag()[0].Tier == 2 && State->GetBag()[2].Tier == 1);
+	State->AddItem(Piece(EMageItemSlot::Boots));
+	State->AddItem(Stack(EMageResource::Wood, 7));
+	State->MoveItem(EMageStorage::Stash, 3, EMageStorage::Bag, 20);
+	State->MoveItem(EMageStorage::Bag, 20, EMageStorage::Bag, 40);
+	State->SortItems(EMageStorage::Bag);
+	TestTrue(TEXT("Sorted: pieces, then resources"), State->GetBag()[0].IsPiece() && State->GetBag()[1] == Stack(EMageResource::Ore, 5, 2)
+		&& State->GetBag()[2].Amount == 50 && State->GetBag()[3].Amount == 50 && State->GetBag()[4].Amount == 5 && State->GetBag()[5] == Stack(EMageResource::Wood, 7) && Used() == 6);
+	TestTrue(TEXT("All to the stash"), State->MoveAllItems(EMageStorage::Bag, EMageStorage::Stash) && Used() == 0);
+	TestTrue(TEXT("And back"), State->MoveAllItems(EMageStorage::Stash, EMageStorage::Bag) && State->CountResource(EMageResource::Ore, 1) == 105);
+
+	// Saved and restored, whatever the file says
+	AMagePlayerState* Saved = Test.World->SpawnActor<AMagePlayerState>();
+	Saved->Restore(1, 0, EMageClass::Fire, { Stack(EMageResource::Ore, 20, 3), Stack(EMageResource::Ore, 9999), Stack(static_cast<EMageResource>(99), 5), Stack(EMageResource::Ore, 5, 0), Stack(EMageResource::Ore, -5) },
+		{ Stack(EMageResource::Ore, 5) }, { FMageTradeProgress() });
+	TestTrue(TEXT("Kept"), Saved->GetBag()[0] == Stack(EMageResource::Ore, 20, 3));
+	TestTrue(TEXT("Corrected"), Saved->GetBag()[1].Amount == 50 && Saved->GetBag()[2].IsEmpty() && Saved->GetBag()[3].IsEmpty() && Saved->GetBag()[4].IsEmpty());
+	TestTrue(TEXT("Not worn"), Saved->GetEquipment()[0].IsEmpty());
+	TestEqual(TEXT("An old file has fewer skills"), Saved->GetTrade(EMageTrade::Leatherworking).Level, 1);
+
+	// Refining, each one at its station
+	const EMageTrade Skills[] = { EMageTrade::Smelting, EMageTrade::Woodworking, EMageTrade::Weaving, EMageTrade::Leatherworking };
+	UClass* Stations[] = { AMageSmelter::StaticClass(), AMageWoodshop::StaticClass(), AMageLoom::StaticClass(), AMageTannery::StaticClass() };
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		AMagePlayerState* Worker = Test.World->SpawnActor<AMagePlayerState>();
+		Player->PlayerState = Worker;
+		Mage->SetPlayerState(Worker);
+		const EMageResource Raw = static_cast<EMageResource>(Index);
+		const EMageResource Refined = static_cast<EMageResource>(Index + 4);
+		Worker->AddItem(Stack(Raw, 41));
+		const auto Station = [&](int32 Which) { return Test.World->SpawnActor<AMageStation>(Stations[Which], FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator); };
+		AMageStation* Wrong = Station((Index + 1) % 4);
+		Player->ServerRefine_Implementation(Skills[Index], 1, true);
+		TestEqual(TEXT("Not at another station"), Worker->CountResource(Raw, 1), 41);
+		Wrong->Destroy();
+		AMageStation* Right = Station(Index);
+		Player->ServerRefine_Implementation(Skills[Index], 1, false);
+		TestEqual(TEXT("Once"), Worker->CountResource(Raw, 1), 39);
+		Player->ServerRefine_Implementation(Skills[Index], 1, true);
+		TestEqual(TEXT("Until there are not enough"), Worker->CountResource(Raw, 1), 1);
+		// 20 tries at 60 % or more
+		TestTrue(FString::Printf(TEXT("Some work (%d of 20)"), Worker->CountResource(Refined, 1)), Worker->CountResource(Refined, 1) >= 3 && Worker->CountResource(Refined, 1) <= 20);
+		TestTrue(TEXT("Every try teaches"), Worker->GetTrade(Skills[Index]).Level == 3 && Worker->GetTrade(Skills[Index]).Experience == 50);
+		Player->ServerRefine_Implementation(EMageTrade::Mining, 1, true);
+		Right->Destroy();
+	}
+	Player->PlayerState = State;
+	Mage->SetPlayerState(State);
+
+	TOptional<bool> Worked = State->Refine(EMageTrade::Smelting, 1, 0.61f);
+	TestTrue(TEXT("Fails above 60 %"), Worked.IsSet() && !*Worked);
+	TestTrue(TEXT("The ore is lost"), State->CountResource(EMageResource::Ore, 1) == 103 && State->CountResource(EMageResource::Ingot, 1) == 0);
+	TestEqual(TEXT("But it teaches"), State->GetTrade(EMageTrade::Smelting).Experience, MageResources::RefiningExperience);
+	Worked = State->Refine(EMageTrade::Smelting, 2, 0.59f);
+	TestTrue(TEXT("Keeps the tier"), Worked.IsSet() && *Worked && State->CountResource(EMageResource::Ingot, 2) == 1 && State->CountResource(EMageResource::Ingot, 1) == 0);
+	TestFalse(TEXT("Not what is not refined"), State->Refine(EMageTrade::Mining, 1, 0.0f).IsSet() || State->Refine(EMageTrade::Cooking, 1, 0.0f).IsSet());
+	TestTrue(TEXT("Levels help"), MageResources::GetRefiningChance(11) > 0.79f && MageResources::GetRefiningChance(FMageTradeProgress::MaxLevel) <= 1.0f);
+
+	// With the bag full: only if what is spent leaves room
+	AMagePlayerState* Full = Test.World->SpawnActor<AMagePlayerState>();
+	Full->AddItem(Stack(EMageResource::Fiber, 4));
+	while (Full->HasSpace()) { Full->AddItem(Piece(EMageItemSlot::Hat)); }
+	TestFalse(TEXT("No room for the cloth"), Full->Refine(EMageTrade::Weaving, 1, 0.0f).IsSet());
+	TestEqual(TEXT("Nothing is spent"), Full->CountResource(EMageResource::Fiber, 1), 4);
+	Full->DestroyItem(0);
+	Full->AddItem(Stack(EMageResource::Fiber, 2));
+	TestTrue(TEXT("The last ones leave their space"), Full->Refine(EMageTrade::Weaving, 1, 0.0f).IsSet() && Full->GetBag()[0] == Stack(EMageResource::Cloth, 1));
+
+	// Leveling up: each kind with its resource, of its tier
+	const EMageResource Expected[] = { EMageResource::Planks, EMageResource::Planks, EMageResource::Cloth, EMageResource::Cloth, EMageResource::Leather, EMageResource::Leather,
+		EMageResource::Ingot, EMageResource::Ingot, EMageResource::Ingot };
+	for (int32 Slot = 0; Slot < MageItems::SlotCount; ++Slot)
+	{
+		TestTrue(MageItems::GetSlotName(static_cast<EMageItemSlot>(Slot)), MageItems::GetMaterial(static_cast<EMageItemSlot>(Slot)) == Expected[Slot]);
+	}
+	const int32 RingSlot = static_cast<int32>(EMageItemSlot::LifeRing);
+	State->AddItem(Piece(EMageItemSlot::LifeRing));
+	State->MoveItem(EMageStorage::Bag, State->GetBag().IndexOfByKey(Piece(EMageItemSlot::LifeRing)), EMageStorage::Equipment);
+	State->AddItem(Stack(EMageResource::Planks, 50));
+	TestFalse(TEXT("Not with other resources, nor of another tier"), State->LevelUpItem(RingSlot, true));
+	State->AddItem(Stack(EMageResource::Ingot, 46));
+	Player->ServerLevelUp_Implementation(RingSlot, true, Piece(EMageItemSlot::LifeRing));
+	TestEqual(TEXT("Only next to a station"), State->GetEquipment()[RingSlot].Level, 1);
+	Test.World->SpawnActor<AMageCraftingStation>(FVector(200.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
+	Player->ServerLevelUp_Implementation(RingSlot, true, Piece(EMageItemSlot::LifeRing, 4));
+	TestEqual(TEXT("Only the piece that was seen"), State->GetEquipment()[RingSlot].Level, 1);
+	Player->ServerLevelUp_Implementation(RingSlot, true, Piece(EMageItemSlot::LifeRing));
+	TestTrue(TEXT("Level 2 for 1 ingot"), State->GetEquipment()[RingSlot].Level == 2 && State->CountResource(EMageResource::Ingot, 1) == 45);
+	TestEqual(TEXT("It counts"), Mage->GetAttributes()->GetMaxHealth(), 105.5f);
+	while (State->LevelUpItem(RingSlot, true)) {}
+	TestTrue(TEXT("45 in total up to level 10"), State->GetEquipment()[RingSlot].Level == 10 && State->CountResource(EMageResource::Ingot, 1) == 1);
+	State->AddItem(Stack(EMageResource::Ingot, 50));
+	TestFalse(TEXT("And no more"), State->LevelUpItem(RingSlot, true));
+	TestTrue(TEXT("The next tier starts above"), MageItems::GetValue(Piece(EMageItemSlot::Staff, 1, 2)) > MageItems::GetValue(Piece(EMageItemSlot::Staff, 10, 1)));
+	TestFalse(TEXT("Indices out of range"), State->LevelUpItem(-1, false) || State->LevelUpItem(999, true));
+
+	// Another tier is not a material for fusing, and neither is a resource
+	AMagePlayerState* Smith = Test.World->SpawnActor<AMagePlayerState>();
+	Smith->AddItem(Piece(EMageItemSlot::Staff));
+	Smith->AddItem(Piece(EMageItemSlot::Staff, 1, 2));
+	Smith->AddItem(Stack(EMageResource::Ore, 1));
+	Smith->AddItem(Piece(EMageItemSlot::Staff, 7));
+	TestTrue(TEXT("Only of the same tier"), !Smith->IsFusionMaterial(0, false, 1) && !Smith->IsFusionMaterial(0, false, 2) && Smith->IsFusionMaterial(0, false, 3) && !Smith->IsFusionMaterial(2, false, 0));
 	return true;
 }
 

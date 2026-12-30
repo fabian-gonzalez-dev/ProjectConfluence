@@ -6,6 +6,7 @@
 
 class AMageCharacter;
 class AMagePlayerState;
+struct FMageItem;
 enum class EMageStorage : uint8;
 class IInputProcessor;
 class SMageHud;
@@ -20,12 +21,18 @@ enum class EMagePanel : uint8
 	Cosmetics,
 	Skills,
 	Character,
-	/** Only next to a crafting station */
+	/** Only next to a crafting station. Its two tabs, the first one is the one that opens */
+	Upgrade,
 	Fusion,
 	/** Only next to a cooking station */
 	Cooking,
 	/** Only next to the stash */
-	Stash
+	Stash,
+	/** Only next to the station of each refining skill */
+	Smelting,
+	Woodworking,
+	Weaving,
+	Leatherworking
 };
 
 /** Creates the screen interface, and draws by itself what is tied to the world or only appears for a moment */
@@ -42,8 +49,11 @@ public:
 
 	EMagePanel GetPanel() const { return Panel; }
 
+	/** Whether the crafting station is open, in any of its tabs */
+	bool IsCrafting() const { return Panel == EMagePanel::Upgrade || Panel == EMagePanel::Fusion; }
+
 	/** Whether the pieces are on screen: alone, or with the station they can be taken to */
-	bool IsBagOpen() const { return Panel == EMagePanel::Inventory || Panel == EMagePanel::Fusion || Panel == EMagePanel::Stash; }
+	bool IsBagOpen() const { return Panel == EMagePanel::Inventory || IsCrafting() || Panel == EMagePanel::Stash; }
 
 	/** Whether the window on the right is open, in any of its tabs */
 	bool IsWindowOpen() const { return IsBagOpen() || Panel == EMagePanel::Cosmetics; }
@@ -51,7 +61,8 @@ public:
 	/** Line that appears for a few seconds, e.g. when finding something */
 	void ShowNotice(const FString& Text, const FLinearColor& Color);
 
-	/** Opens it, or closes it if it was already open. Also a console command */
+	/** Opens it, or closes it if it was already open. The piece to be improved stays when changing between the tabs of the station.
+	 *  Also a console command */
 	UFUNCTION(Exec)
 	void TogglePanel(EMagePanel NewPanel);
 
@@ -61,7 +72,8 @@ public:
 	/** Chooses the piece to be improved at the crafting station, from the bag or from what is worn. The materials that no longer fit are taken out */
 	void ChoosePiece(int32 Index, bool bWorn);
 
-	/** Places a piece at the crafting station: the first one is the one to be improved, and the next ones its materials.
+	/** Places what is in a space at the crafting station. To upgrade, a piece is always the one to be improved, and a stack its resource.
+	 *  To fuse, the first piece is the one to be improved, and the next ones its materials.
 	 *  If it was already placed, it is taken out. Also a console command */
 	UFUNCTION(Exec)
 	void PlacePiece(int32 Index, bool bWorn);
@@ -69,6 +81,13 @@ public:
 	/** Does nothing if it is not a material of the main piece. INDEX_NONE leaves the place empty */
 	void SetMaterial(int32 Place, int32 BagIndex);
 	void ClearMaterials();
+
+	/** Whether a stack is what the piece to be improved needs to go up a level */
+	bool IsUpgradeResource(const FMageItem& Stack) const;
+
+	/** All the stacks of the bag that serve are placed at once */
+	void SetResourcePlaced(bool bPlaced) { bResourcePlaced = bPlaced; }
+	bool IsResourcePlaced() const { return bResourcePlaced; }
 
 	/** The pieces placed at the station are still the same ones, wherever they are moved. Both spaces exchange what they have */
 	void FollowMove(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex);
@@ -82,7 +101,7 @@ public:
 	int32 GetMainIndex() const { return MainIndex; }
 	bool IsMainWorn() const { return bMainWorn; }
 
-	/** Piece on the ground, station or altar whose name is at that point of the screen, or null */
+	/** Piece on the ground, station, altar or place to gather whose name is at that point of the screen, or null */
 	AActor* FindNamedAt(const FVector2D& Screen) const;
 
 	/** Center of the name closest to the player. False if there is none */
@@ -103,6 +122,7 @@ private:
 	void DrawNames(const AMageCharacter* Player);
 	void DrawName(AActor* Actor, const FString& Name, const FLinearColor& Color, const FVector& Location);
 	void DrawNotices();
+	void DrawGathering(const AMageCharacter* Player);
 	void DrawBoss(const AMageCharacter* Player);
 
 	/** The windows of the stations close by walking away */
@@ -125,6 +145,9 @@ private:
 	TArray<FNotice> Notices;
 
 	const AMagePlayerState* GetState() const;
+	/** The piece to be improved, or an empty one */
+	FMageItem GetMain() const;
+	void PlaceForUpgrade(int32 Index, bool bWorn);
 
 	TSharedPtr<SMageHud> Widget;
 	TSharedPtr<IInputProcessor> CloseKey;
@@ -134,6 +157,7 @@ private:
 	int32 MainIndex = INDEX_NONE;
 	bool bMainWorn = false;
 	TArray<int32> Materials;
+	bool bResourcePlaced = false;
 
 	/** Zero until the level is known, to notice when it goes up */
 	int32 LastLevel = 0;

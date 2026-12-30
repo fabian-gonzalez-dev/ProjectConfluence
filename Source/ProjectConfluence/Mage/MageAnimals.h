@@ -5,7 +5,7 @@
 #include "MageFood.h"
 #include "MageAnimals.generated.h"
 
-/** Wanders around, runs away when it is hurt, never attacks and leaves an ingredient for cooking */
+/** Wanders around, runs away when it is hurt and never attacks. It leaves an ingredient for cooking, and its body to be skinned */
 UCLASS(Abstract)
 class AMageAnimal : public AMageEnemy
 {
@@ -15,11 +15,20 @@ public:
 
 	AMageAnimal();
 
+	/** E.g. "Pig" */
+	const FString& GetKindName() const { return KindName; }
+
+	/** Every piece of its body, the main one first */
+	TArray<const UStaticMeshComponent*> GetPieces() const { return { Body, Head, Nose }; }
+
+	virtual FLinearColor GetPartColor(const UStaticMeshComponent* Part) const override { return Part == Nose ? NoseColor : Color; }
+
 protected:
 
 	virtual void BeginPlay() override;
 	virtual void UpdateBehavior(AMageCharacter* Target) override;
 	virtual void DropLoot(const AMageCharacter* Player) const override;
+	virtual void OnDied() override;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	EMageFood Ingredient = EMageFood::RawChicken;
@@ -32,6 +41,8 @@ protected:
 	TObjectPtr<UStaticMeshComponent> Nose;
 
 	FLinearColor NoseColor = FLinearColor::White;
+
+	FString KindName;
 
 private:
 

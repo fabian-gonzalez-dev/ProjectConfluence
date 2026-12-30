@@ -18,8 +18,10 @@
 #include "MageAltar.h"
 #include "MageAttributeSet.h"
 #include "MageGameMode.h"
+#include "MageOutfit.h"
 #include "MagePlayerController.h"
 #include "MagePlayerState.h"
+#include "MageResourceNode.h"
 #include "MageTags.h"
 #include "Net/UnrealNetwork.h"
 #include "UObject/ConstructorHelpers.h"
@@ -52,6 +54,8 @@ AMageCharacter::AMageCharacter()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+
+	Outfit = CreateDefaultSubobject<UMageOutfit>(TEXT("Outfit"));
 }
 
 void AMageCharacter::PostInitializeComponents()
@@ -161,12 +165,78 @@ void AMageCharacter::HealFromMeal(float DeltaSeconds)
 	}
 }
 
+void AMageCharacter::StartGathering(AMageResourceNode* Node)
+{
+	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	// A second click does not start over
+	if (!HasAuthority() || !IsAlive() || !State || !Node || Node == Gathering || !Node->IsInReach(this) || !Node->IsReadyFor(this))
+	{
+		return;
+	}
+	if (!State->HasRoomFor(FMageItem::MakeStack(Node->GetResource(), Node->Tier, MageResources::GatheredAmount)))
+	{
+		if (AMagePlayerController* Player = Cast<AMagePlayerController>(Controller))
+		{
+			Player->ClientWarn(TEXT("The bag is full"));
+		}
+		return;
+	}
+
+	Gathering = Node;
+	GatheringPlace = GetActorLocation();
+	GatheringStart = GetServerTime();
+	GatheringEnd = GatheringStart + MageResources::GetGatheringTime(State->GetTrade(Node->GetTrade()).Level);
+	ForceNetUpdate();
+}
+
+void AMageCharacter::StopGathering()
+{
+	if (HasAuthority() && Gathering)
+	{
+		Gathering = nullptr;
+		ForceNetUpdate();
+	}
+}
+
+float AMageCharacter::GetGatheringProgress() const
+{
+	return Gathering && GatheringEnd > GatheringStart ? FMath::Clamp(static_cast<float>((GetServerTime() - GatheringStart) / (GatheringEnd - GatheringStart)), 0.0f, 1.0f) : 0.0f;
+}
+
+void AMageCharacter::UpdateGathering()
+{
+	if (!Gathering)
+	{
+		return;
+	}
+
+	// With some margin, because it may have been still stopping when it started
+	if (!IsValid(Gathering) || FVector::Dist2D(GetActorLocation(), GatheringPlace) > 80.0)
+	{
+		StopGathering();
+	}
+	else if (GetServerTime() >= GatheringEnd)
+	{
+		if (!Gathering->Gather(this, FMath::FRand()))
+		{
+			if (AMagePlayerController* Player = Cast<AMagePlayerController>(Controller))
+			{
+				Player->ClientWarn(TEXT("The bag is full"));
+			}
+		}
+		StopGathering();
+	}
+}
+
 void AMageCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(AMageCharacter, MageClass);
 	DOREPLIFETIME_CONDITION(AMageCharacter, NextMealTime, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMageCharacter, Gathering, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMageCharacter, GatheringStart, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMageCharacter, GatheringEnd, COND_OwnerOnly);
 }
 
 void AMageCharacter::SetMageClass(EMageClass NewClass)
@@ -248,11 +318,17 @@ void AMageCharacter::Tick(float DeltaSeconds)
 	{
 		RegenerateMana(DeltaSeconds);
 		HealFromMeal(DeltaSeconds);
+		UpdateGathering();
 	}
 
-	// Blinks while nothing can hurt it
+	if (const AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		Outfit->Show(GetMesh(), State->GetEquipment());
+	}
+
+	// Blinks while nothing can hurt it, with what it wears
 	const bool bInvulnerable = AbilitySystem->HasMatchingGameplayTag(MageTags::State_Invulnerable);
-	GetMesh()->SetVisibility(!bInvulnerable || FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.2) < 0.12);
+	GetMesh()->SetVisibility(!bInvulnerable || FMath::Fmod(GetWorld()->GetTimeSeconds(), 0.2) < 0.12, true);
 
 	if (IsLocallyControlled() && IsAlive())
 	{

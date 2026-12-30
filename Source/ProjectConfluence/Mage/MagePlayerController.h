@@ -10,6 +10,7 @@
 
 class AMageCharacter;
 class AMageLoot;
+class AMageResourceNode;
 class UMageSaveGame;
 enum class EMagePanel : uint8;
 
@@ -34,6 +35,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerMoveItem(EMageStorage From, int32 FromIndex, const FMageItem& Item, EMageStorage To, int32 ToIndex);
 
+	/** Everything in the bag to the stash, or the other way around. What does not fit stays. The stash has to be nearby */
+	UFUNCTION(Server, Reliable)
+	void ServerMoveAllItems(bool bToStash);
+
 	/** The bag or the stash, which has to be nearby */
 	UFUNCTION(Server, Reliable)
 	void ServerSortItems(EMageStorage Storage);
@@ -55,6 +60,24 @@ public:
 	UFUNCTION(Client, Reliable)
 	void ClientFused(bool bWorked, const FMageItem& Main);
 
+	/** Main is what the player sees there. Needs a crafting station nearby and its resources in the bag */
+	UFUNCTION(Server, Reliable)
+	void ServerLevelUp(int32 Index, bool bWorn, const FMageItem& Main);
+
+	UFUNCTION(Client, Reliable)
+	void ClientLeveledUp(const FMageItem& Item);
+
+	/** Once, or until there is nothing left to refine. Needs the station of that skill nearby */
+	UFUNCTION(Server, Reliable)
+	void ServerRefine(EMageTrade Refining, int32 Tier, bool bAll);
+
+	UFUNCTION(Client, Reliable)
+	void ClientRefined(EMageTrade Refining, int32 Tier, int32 Made, int32 Failed);
+
+	/** Has to be close */
+	UFUNCTION(Server, Reliable)
+	void ServerGather(AMageResourceNode* Node);
+
 	/** Needs a cooking station nearby */
 	UFUNCTION(Server, Reliable)
 	void ServerCook(EMageFood Dish);
@@ -71,20 +94,24 @@ public:
 	UFUNCTION(Client, Unreliable)
 	void ClientWarn(const FString& Text);
 
-	/** Testing aid, only for the host and never in the final game. In the console: GiveItem Staff Legendary 10 */
+	/** Testing aid, only for the host and never in the final game. In the console: GiveItem Staff Legendary 10, or with a tier at the end */
 	UFUNCTION(Exec)
-	void GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level);
+	void GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level, int32 Tier = 1);
+
+	/** The same for resources. E.g. GiveResource Ore 100 */
+	UFUNCTION(Exec)
+	void GiveResource(EMageResource Resource, int32 Amount, int32 Tier = 1);
 
 	/** The same for food. E.g. GiveFood RawChicken 4 */
 	UFUNCTION(Exec)
 	void GiveFood(EMageFood Food, int32 Amount);
 
-	/** Testing aid, never in the final game. Clicks on the closest name: a piece on the ground, a station or the altar */
+	/** Testing aid, never in the final game. Clicks on the closest name: a piece on the ground, a station, the altar or a place to gather */
 	UFUNCTION(Exec)
 	void ClickName();
 
-	/** What a click on its name does: picks up a piece, opens the window of a station or uses the altar. If a station or the
-	 *  altar is too far away, the mage walks there first */
+	/** What a click on its name does: picks up a piece, opens the window of a station, uses the altar or starts gathering.
+	 *  If it is too far away, the mage walks there first, except for a piece */
 	void Interact(AActor* Actor);
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -143,7 +170,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;
 
-	/** Station or altar whose name was clicked from far away */
+	/** Station, altar or place to gather whose name was clicked from far away */
 	TWeakObjectPtr<AActor> WalkTarget;
 
 	/** Side by which the current obstacle is being avoided: 1, -1, or 0 if there is none */

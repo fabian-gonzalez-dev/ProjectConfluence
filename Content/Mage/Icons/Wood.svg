@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="bark" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#9a6334"/><stop offset="1" stop-color="#3d210c"/></linearGradient><linearGradient id="cut" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#f0c98c"/><stop offset="1" stop-color="#b07a3c"/></linearGradient></defs>
+<path d="M44 24 L106 24 Q116 43 106 62 L44 62 Z" fill="url(#bark)" stroke="#1f1005" stroke-width="3"/>
+<path d="M56 34 L98 34 M62 50 L104 50" stroke="#1f1005" stroke-opacity="0.5" stroke-width="2.5"/>
+<ellipse cx="44" cy="43" rx="14" ry="19" fill="url(#cut)" stroke="#1f1005" stroke-width="3"/><ellipse cx="44" cy="43" rx="7" ry="10" fill="none" stroke="#7a4a1c" stroke-width="2"/>
+<path d="M28 66 L90 66 Q100 85 90 104 L28 104 Z" fill="url(#bark)" stroke="#1f1005" stroke-width="3"/>
+<path d="M42 76 L80 76 M48 92 L88 92" stroke="#1f1005" stroke-opacity="0.5" stroke-width="2.5"/>
+<ellipse cx="28" cy="85" rx="14" ry="19" fill="url(#cut)" stroke="#1f1005" stroke-width="3"/><ellipse cx="28" cy="85" rx="7" ry="10" fill="none" stroke="#7a4a1c" stroke-width="2"/>
+</svg>

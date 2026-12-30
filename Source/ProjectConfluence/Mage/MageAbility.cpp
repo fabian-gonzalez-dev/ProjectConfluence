@@ -94,6 +94,11 @@ void UMageAbility::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 
+	if (AMageCharacter* Mage = Cast<AMageCharacter>(ActorInfo->AvatarActor.Get()))
+	{
+		Mage->StopGathering();
+	}
+
 	UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
 	const FPredictionKey ActivationKey = ActivationInfo.GetActivationPredictionKey();
 

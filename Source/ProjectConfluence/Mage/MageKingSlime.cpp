@@ -127,6 +127,7 @@ void AMageKingSlime::CallSlimes()
 		if (AMageSmallSlime* Slime = GetWorld()->SpawnActor<AMageSmallSlime>(GetActorLocation() + Offset, FRotator::ZeroRotator, Params))
 		{
 			Slime->MaxPlayerLevel = MaxPlayerLevel;
+			Slime->Tier = Tier;
 			Slimes.Add(Slime);
 		}
 	}

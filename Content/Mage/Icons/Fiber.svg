@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="stem" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#9ed45a"/><stop offset="1" stop-color="#3c6b16"/></linearGradient><linearGradient id="tuft" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9c6a4"/></linearGradient></defs>
+<path d="M60 116 C58 84 44 62 34 44 M64 116 C64 80 64 54 64 32 M68 116 C70 84 84 62 94 44" stroke="#1c3308" stroke-width="10" fill="none"/>
+<path d="M60 116 C58 84 44 62 34 44 M64 116 C64 80 64 54 64 32 M68 116 C70 84 84 62 94 44" stroke="url(#stem)" stroke-width="6" fill="none"/>
+<path d="M60 96 C44 92 32 82 26 74 C42 74 54 82 60 96 Z M68 96 C84 92 96 82 102 74 C86 74 74 82 68 96 Z" fill="url(#stem)" stroke="#1c3308" stroke-width="2.5"/>
+<circle cx="32" cy="38" r="16" fill="url(#tuft)" stroke="#6a6848" stroke-width="2.5"/><circle cx="96" cy="38" r="16" fill="url(#tuft)" stroke="#6a6848" stroke-width="2.5"/><circle cx="64" cy="25" r="18" fill="url(#tuft)" stroke="#6a6848" stroke-width="2.5"/>
+<path d="M52 98 L76 98 L76 106 L52 106 Z" fill="#c8922e" stroke="#4a2d08" stroke-width="2"/>
+</svg>

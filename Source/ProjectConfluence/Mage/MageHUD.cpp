@@ -14,6 +14,7 @@
 #include "MageHudWidget.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
+#include "MageResourceNode.h"
 #include "MageStation.h"
 #include "MageTags.h"
 #include "Widgets/SViewport.h"
@@ -98,8 +99,13 @@ void AMageHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void AMageHUD::TogglePanel(EMagePanel NewPanel)
 {
+	const bool bWasCrafting = IsCrafting();
 	Panel = Panel == NewPanel ? EMagePanel::None : NewPanel;
-	MainIndex = INDEX_NONE;
+	if (!bWasCrafting || !IsCrafting())
+	{
+		MainIndex = INDEX_NONE;
+	}
+	bResourcePlaced = false;
 	ClearMaterials();
 }
 
@@ -119,8 +125,23 @@ const AMagePlayerState* AMageHUD::GetState() const
 	return Player ? Player->GetPlayerState<AMagePlayerState>() : nullptr;
 }
 
+FMageItem AMageHUD::GetMain() const
+{
+	const AMagePlayerState* State = GetState();
+	const TArray<FMageItem>* From = !State ? nullptr : bMainWorn ? &State->GetEquipment() : &State->GetBag();
+	return From && From->IsValidIndex(MainIndex) ? (*From)[MainIndex] : FMageItem();
+}
+
+bool AMageHUD::IsUpgradeResource(const FMageItem& Stack) const
+{
+	const FMageItem Main = GetMain();
+	return Stack.IsStack() && MageItems::CanLevelUp(Main) && Stack.Resource == MageItems::GetMaterial(Main.Slot) && Stack.Tier == Main.Tier;
+}
+
 void AMageHUD::ChoosePiece(int32 Index, bool bWorn)
 {
+	// The next piece may need another resource
+	bResourcePlaced = false;
 	MainIndex = Index;
 	bMainWorn = bWorn;
 	const AMagePlayerState* State = GetState();
@@ -136,8 +157,13 @@ void AMageHUD::ChoosePiece(int32 Index, bool bWorn)
 void AMageHUD::PlacePiece(int32 Index, bool bWorn)
 {
 	const AMagePlayerState* State = GetState();
+	if (Panel == EMagePanel::Upgrade)
+	{
+		PlaceForUpgrade(Index, bWorn);
+		return;
+	}
 	const TArray<FMageItem>* From = !State ? nullptr : bWorn ? &State->GetEquipment() : &State->GetBag();
-	if (!From || !From->IsValidIndex(Index) || (*From)[Index].IsEmpty())
+	if (!From || !From->IsValidIndex(Index) || !(*From)[Index].IsPiece())
 	{
 		return;
 	}
@@ -154,19 +180,46 @@ void AMageHUD::PlacePiece(int32 Index, bool bWorn)
 		return;
 	}
 
-	const TArray<FMageItem>& MainStorage = bMainWorn ? State->GetEquipment() : State->GetBag();
-	if (!MainStorage.IsValidIndex(MainIndex) || !MageItems::CanBeFused(MainStorage[MainIndex]))
+	if (!MageItems::CanBeFused(GetMain()))
 	{
 		ChoosePiece(Index, bWorn);
 	}
 	else if (bWorn || !State->IsFusionMaterial(MainIndex, bMainWorn, Index))
 	{
-		ShowNotice(TEXT("It takes pieces of the same kind and rarity, from the bag"), FLinearColor(1.0f, 0.4f, 0.2f));
+		ShowNotice(TEXT("It takes pieces of the same kind, rarity and tier, from the bag"), FLinearColor(1.0f, 0.4f, 0.2f));
 	}
 	else
 	{
 		// If all are taken there is nowhere to place it
 		SetMaterial(Materials.IndexOfByPredicate([this, State](int32 Material) { return !State->IsFusionMaterial(MainIndex, bMainWorn, Material); }), Index);
+	}
+}
+
+void AMageHUD::PlaceForUpgrade(int32 Index, bool bWorn)
+{
+	const AMagePlayerState* State = GetState();
+	const TArray<FMageItem>* From = !State ? nullptr : bWorn ? &State->GetEquipment() : &State->GetBag();
+	if (!From || !From->IsValidIndex(Index) || (*From)[Index].IsEmpty())
+	{
+		return;
+	}
+
+	const FMageItem& Item = (*From)[Index];
+	if (Item.IsPiece())
+	{
+		ChoosePiece(Index == MainIndex && bWorn == bMainWorn ? INDEX_NONE : Index, bWorn);
+	}
+	else if (IsUpgradeResource(Item))
+	{
+		bResourcePlaced = !bResourcePlaced;
+	}
+	else
+	{
+		const FMageItem Main = GetMain();
+		ShowNotice(!Main.IsPiece() ? FString(TEXT("Place first the piece you want to upgrade"))
+			: !MageItems::CanLevelUp(Main) ? FString(TEXT("That piece already has the highest level"))
+			: FString::Printf(TEXT("That piece takes %s"), *MageItems::GetName(FMageItem::MakeStack(MageItems::GetMaterial(Main.Slot), Main.Tier, 1))),
+			FLinearColor(1.0f, 0.4f, 0.2f));
 	}
 }
 
@@ -303,6 +356,7 @@ void AMageHUD::DrawHUD()
 	DrawLevelUp(Player);
 	DrawAltar(Player);
 	DrawNames(Player);
+	DrawGathering(Player);
 	CloseFarStation(Player);
 }
 
@@ -342,7 +396,12 @@ void AMageHUD::DrawNotices()
 	const float Center = Widget ? 0.5f * (1.0f - Widget->GetCoveredFraction()) : 0.5f;
 	for (int32 Index = 0; Index < Notices.Num(); ++Index)
 	{
-		DrawCentered(Notices[Index].Text, Notices[Index].Color, 0.62f + 0.035f * Index, 1.2f, Center);
+		// On a dark background, to be read over the grass
+		const float Y = 0.62f + 0.035f * Index;
+		float Width, Height;
+		GetTextSize(Notices[Index].Text, Width, Height, nullptr, 1.2f);
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.7f), Canvas->ClipX * Center - Width * 0.5f - 8.0f, Canvas->ClipY * Y - 3.0f, Width + 16.0f, Height + 6.0f);
+		DrawCentered(Notices[Index].Text, Notices[Index].Color, Y, 1.2f, Center);
 	}
 }
 
@@ -360,6 +419,13 @@ void AMageHUD::DrawNames(const AMageCharacter* Player)
 	{
 		DrawName(Altar, TEXT("Altar of the Elements"), GetColor(Altar->IsInReach(Player)), Altar->GetActorLocation());
 	}
+	for (AMageResourceNode* Node : TActorRange<AMageResourceNode>(GetWorld()))
+	{
+		if (Node != Player->GetGathering() && Node->IsReadyFor(Player) && Node->GetDistanceTo(Player) < 3000.0f)
+		{
+			DrawName(Node, Node->GetLabel(), GetColor(Node->IsInReach(Player)), Node->GetActorLocation());
+		}
+	}
 	for (AMageLoot* Loot : TActorRange<AMageLoot>(GetWorld()))
 	{
 		if (Loot->IsForLocalPlayer())
@@ -367,6 +433,21 @@ void AMageHUD::DrawNames(const AMageCharacter* Player)
 			DrawName(Loot, Loot->GetLabel(), Loot->GetColor(), Loot->GetActorLocation());
 		}
 	}
+}
+
+void AMageHUD::DrawGathering(const AMageCharacter* Player)
+{
+	const AMageResourceNode* Node = Player->GetGathering();
+	const FVector Screen = Project(Player->GetActorLocation() + FVector(0.0f, 0.0f, Player->GetSimpleCollisionHalfHeight() + 40.0f));
+	if (!Node || Screen.Z <= 0.0f)
+	{
+		return;
+	}
+
+	float Width, Height;
+	GetTextSize(Node->GetAction(), Width, Height, nullptr, 1.2f);
+	DrawText(Node->GetAction(), FLinearColor::White, Screen.X - Width * 0.5f, Screen.Y - Height - 6.0f, nullptr, 1.2f);
+	DrawBar(Screen.X - 60.0f, Screen.Y, 120.0f, 10.0f, Player->GetGatheringProgress(), MageResources::GetColor(Node->GetResource()));
 }
 
 void AMageHUD::DrawName(AActor* Actor, const FString& Name, const FLinearColor& Color, const FVector& Location)
@@ -423,13 +504,15 @@ bool AMageHUD::FindClosestName(FVector2D& OutScreen) const
 
 void AMageHUD::CloseFarStation(const AMageCharacter* Player)
 {
-	if (Panel != EMagePanel::Fusion && Panel != EMagePanel::Stash && Panel != EMagePanel::Cooking)
+	// The ones before are not of a station
+	if (Panel < EMagePanel::Upgrade)
 	{
 		return;
 	}
+	const EMagePanel Opened = IsCrafting() ? EMagePanel::Upgrade : Panel;
 	for (const AMageStation* Station : TActorRange<AMageStation>(GetWorld()))
 	{
-		if (Station->GetPanel() == Panel && Station->IsInReach(Player))
+		if (Station->GetPanel() == Opened && Station->IsInReach(Player))
 		{
 			return;
 		}

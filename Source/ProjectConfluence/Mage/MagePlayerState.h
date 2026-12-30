@@ -58,7 +58,7 @@ public:
 	/** Where a piece goes when no space was chosen: worn, in its slot, and otherwise in the first empty one. INDEX_NONE if it is full */
 	int32 FindSpace(const FMageItem& Item, EMageStorage Storage) const;
 
-	/** Whether both spaces exist and what is in each one can be in the other */
+	/** Whether both spaces exist and what is in each one can be in the other. Two stacks of the same resource are joined instead */
 	bool CanMoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex) const;
 
 	/** Improvement given by the piece worn in a slot, or zero */
@@ -71,11 +71,23 @@ public:
 	const TArray<FMageTradeProgress>& GetTrades() const { return Trades; }
 	const FMageTradeProgress& GetTrade(EMageTrade Trade) const { return Trades[static_cast<int32>(Trade)]; }
 
-	/** Whether that piece of the bag can be spent to improve the main one: another one of the same kind and rarity */
+	/** Whether that piece of the bag can be spent to improve the main one: another one of the same kind, rarity and tier */
 	bool IsFusionMaterial(int32 MainIndex, bool bMainWorn, int32 BagIndex) const;
 
 	/** Whether these are exactly the pieces that a fusion takes, without repeating any */
 	bool CanFuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials) const;
+
+	/** Whether that piece can go up a level with the resources in the bag */
+	bool CanLevelUpItem(int32 Index, bool bWorn) const;
+
+	/** In the bag */
+	int32 CountResource(EMageResource Resource, int32 Tier) const { return MageItems::CountResource(Bag, Resource, Tier); }
+
+	/** Whether there are enough raw resources in the bag for one try, and room for the result */
+	bool CanRefine(EMageTrade Refining, int32 Tier) const;
+
+	/** Whether the whole stack would fit in the bag */
+	bool HasRoomFor(const FMageItem& Stack) const { TArray<FMageItem> Copy = Bag; return MageItems::AddStack(Copy, Stack); }
 
 	/** Amounts, indexed by EMageFood */
 	const TArray<int32>& GetFood() const { return Food; }
@@ -111,10 +123,20 @@ public:
 	 *  The main piece is never lost */
 	TOptional<bool> Fuse(int32 MainIndex, bool bMainWorn, const TArray<int32>& Materials, float Roll);
 
-	/** False if the bag is full */
+	/** Spends the refined resources of its tier. False if it could not be done */
+	bool LevelUpItem(int32 Index, bool bWorn);
+
+	/** Roll goes from 0 to 1. The raw resources are spent and it teaches whether it works or not. Nothing if it could not be tried */
+	TOptional<bool> Refine(EMageTrade Refining, int32 Tier, float Roll);
+
+	void AddTradeExperience(EMageTrade Trade, int32 Amount);
+
+	/** False if the bag is full. A stack is added to those that are already there, all of it or nothing */
 	bool AddItem(const FMageItem& Item);
 	/** What was there takes its place. Without a ToIndex it goes where FindSpace says. False if it cannot be there */
 	bool MoveItem(EMageStorage From, int32 FromIndex, EMageStorage To, int32 ToIndex = INDEX_NONE);
+	/** Between the bag and the stash, in order, into the empty spaces. False if some did not fit */
+	bool MoveAllItems(EMageStorage From, EMageStorage To);
 	/** Only the bag and the stash: what is worn has its own places */
 	void SortItems(EMageStorage Storage);
 	void DestroyItem(int32 BagIndex);
@@ -126,12 +148,13 @@ private:
 	void OnEquipmentChanged();
 	TArray<FMageItem>& EditStorage(EMageStorage Storage) { return const_cast<TArray<FMageItem>&>(GetStorage(Storage)); }
 
+	/** Everyone sees it on the body */
+	UPROPERTY(Replicated)
+	TArray<FMageItem> Equipment;
+
 	// Only sent to their owner
 	UPROPERTY(Replicated)
 	TArray<FMageItem> Bag;
-
-	UPROPERTY(Replicated)
-	TArray<FMageItem> Equipment;
 
 	UPROPERTY(Replicated)
 	TArray<FMageItem> Stash;

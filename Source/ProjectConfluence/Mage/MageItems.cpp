@@ -47,10 +47,10 @@ namespace
 	};
 	static_assert(UE_ARRAY_COUNT(Rarities) == static_cast<int32>(EMageRarity::Count));
 
-	/** A tenth more per level */
+	/** A tenth more per level. A tier is worth as much as all the levels of the one before */
 	float GetScale(const FMageItem& Item)
 	{
-		return Item.IsEmpty() ? 0.0f : Rarities[static_cast<int32>(Item.Rarity)].Multiplier * (1.0f + 0.1f * (Item.Level - 1));
+		return !Item.IsPiece() ? 0.0f : Rarities[static_cast<int32>(Item.Rarity)].Multiplier * (1.0f + 0.1f * ((Item.Tier - 1) * MageItems::MaxLevel + Item.Level - 1));
 	}
 }
 
@@ -61,6 +61,10 @@ FString MageItems::GetSlotName(EMageItemSlot Slot)
 
 FString MageItems::GetName(const FMageItem& Item)
 {
+	if (Item.IsStack())
+	{
+		return FString::Printf(TEXT("%s T%d"), *MageResources::GetName(Item.Resource), Item.Tier);
+	}
 	return FString::Printf(TEXT("%s %s"), Rarities[static_cast<int32>(Item.Rarity)].Name, *GetSlotName(Item.Slot));
 }
 
@@ -123,20 +127,142 @@ int32 MageItems::GetFusionExperience(EMageRarity Rarity)
 	return Rarities[static_cast<int32>(Rarity)].FusionExperience;
 }
 
+EMageResource MageItems::GetMaterial(EMageItemSlot Slot)
+{
+	switch (Slot)
+	{
+	case EMageItemSlot::Staff:
+	case EMageItemSlot::Grimoire:
+		return EMageResource::Planks;
+	case EMageItemSlot::Hat:
+	case EMageItemSlot::Robe:
+		return EMageResource::Cloth;
+	case EMageItemSlot::Gloves:
+	case EMageItemSlot::Boots:
+		return EMageResource::Leather;
+	default:
+		return EMageResource::Ingot;
+	}
+}
+
+FMageItem MageItems::GetLeveledUp(const FMageItem& Item)
+{
+	FMageItem Better = Item;
+	Better.Level += CanLevelUp(Item) ? 1 : 0;
+	return Better;
+}
+
+int32 MageItems::CountResource(const TArray<FMageItem>& Items, EMageResource Resource, int32 Tier)
+{
+	const FMageItem Wanted = FMageItem::MakeStack(Resource, Tier, 1);
+	int32 Total = 0;
+	for (const FMageItem& Item : Items)
+	{
+		Total += Item.StacksWith(Wanted) ? Item.Amount : 0;
+	}
+	return Total;
+}
+
+bool MageItems::AddStack(TArray<FMageItem>& Items, const FMageItem& Stack)
+{
+	int32 Room = 0;
+	for (const FMageItem& Item : Items)
+	{
+		Room += Item.IsEmpty() ? MageResources::StackSize : Item.StacksWith(Stack) ? FMath::Max(MageResources::StackSize - Item.Amount, 0) : 0;
+	}
+	if (!Stack.IsStack() || Room < Stack.Amount)
+	{
+		return false;
+	}
+
+	int32 Left = Stack.Amount;
+	for (const bool bEmptySpaces : { false, true })
+	{
+		for (FMageItem& Item : Items)
+		{
+			if (Left > 0 && (bEmptySpaces ? Item.IsEmpty() : Item.StacksWith(Stack) && Item.Amount < MageResources::StackSize))
+			{
+				const int32 Before = Item.Amount;
+				Item = FMageItem::MakeStack(Stack.Resource, Stack.Tier, FMath::Min(Before + Left, MageResources::StackSize));
+				Left -= Item.Amount - Before;
+			}
+		}
+	}
+	return true;
+}
+
+bool MageItems::TakeResource(TArray<FMageItem>& Items, EMageResource Resource, int32 Tier, int32 Amount)
+{
+	if (Amount <= 0 || CountResource(Items, Resource, Tier) < Amount)
+	{
+		return false;
+	}
+
+	// From the last ones, which are those that are not full
+	const FMageItem Wanted = FMageItem::MakeStack(Resource, Tier, 1);
+	for (int32 Index = Items.Num() - 1; Index >= 0 && Amount > 0; --Index)
+	{
+		if (Items[Index].StacksWith(Wanted))
+		{
+			const int32 Taken = FMath::Min(Items[Index].Amount, Amount);
+			Amount -= Taken;
+			Items[Index].Amount -= Taken;
+			if (Items[Index].Amount == 0)
+			{
+				Items[Index] = FMageItem();
+			}
+		}
+	}
+	return true;
+}
+
 void MageItems::Sort(TArray<FMageItem>& Items)
 {
+	// Taking all the stacks out and putting them back joins them. They never need more spaces than before
+	TArray<FMageItem> Stacks;
+	for (FMageItem& Item : Items)
+	{
+		if (Item.IsStack())
+		{
+			Stacks.Add(Item);
+			Item = FMageItem();
+		}
+	}
+	for (const FMageItem& Stack : Stacks)
+	{
+		AddStack(Items, Stack);
+	}
+
 	Items.StableSort([](const FMageItem& A, const FMageItem& B)
 	{
 		if (A.IsEmpty() || B.IsEmpty())
 		{
 			return !A.IsEmpty() && B.IsEmpty();
 		}
-		return A.Slot != B.Slot ? A.Slot < B.Slot : A.Rarity != B.Rarity ? A.Rarity > B.Rarity : A.Level > B.Level;
+		if (A.IsStack() || B.IsStack())
+		{
+			return A.IsStack() != B.IsStack() ? B.IsStack() : A.Resource != B.Resource ? A.Resource < B.Resource
+				: A.Tier != B.Tier ? A.Tier > B.Tier : A.Amount > B.Amount;
+		}
+		return A.Slot != B.Slot ? A.Slot < B.Slot : A.Rarity != B.Rarity ? A.Rarity > B.Rarity : A.Tier != B.Tier ? A.Tier > B.Tier : A.Level > B.Level;
 	});
 }
 
 FMageItem MageItems::Validate(const FMageItem& Item)
 {
-	const bool bValid = Item.Slot < EMageItemSlot::Count && Item.Rarity < EMageRarity::Count && Item.Level > 0 && Item.Level <= 100;
-	return bValid ? Item : FMageItem();
+	if (Item.Tier < 1 || Item.Tier > MaxTier)
+	{
+		return FMageItem();
+	}
+	if (Item.IsStack())
+	{
+		return Item.Resource < EMageResource::Count ? FMageItem::MakeStack(Item.Resource, Item.Tier, FMath::Min(Item.Amount, MageResources::StackSize)) : FMageItem();
+	}
+
+	// Before there were tiers, levels could go above the highest one of now
+	FMageItem Valid = Item;
+	Valid.Level = FMath::Min(Item.Level, MaxLevel);
+	Valid.Resource = EMageResource::Ore;
+	Valid.Amount = 0;
+	return Item.Slot < EMageItemSlot::Count && Item.Rarity < EMageRarity::Count && Item.Level > 0 ? Valid : FMageItem();
 }

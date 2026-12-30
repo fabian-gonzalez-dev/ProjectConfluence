@@ -9,6 +9,7 @@
 #include "MageGoblin.h"
 #include "MageKingSlime.h"
 #include "MagePortal.h"
+#include "MageResourceNode.h"
 #include "MageSlime.h"
 #include "TimerManager.h"
 
@@ -24,6 +25,9 @@ AMageHuntingZone::AMageHuntingZone()
 	Enemies.Add({ AMageBeetle::StaticClass(), 1, 1 });
 	Animals.Add({ AMageChicken::StaticClass(), 3, 1 });
 	Animals.Add({ AMagePig::StaticClass(), 2, 1 });
+	Resources.Add({ AMageOreVein::StaticClass(), 5 });
+	Resources.Add({ AMageTree::StaticClass(), 5 });
+	Resources.Add({ AMageFiberPlant::StaticClass(), 5 });
 	Boss = AMageKingSlime::StaticClass();
 }
 
@@ -53,6 +57,8 @@ bool AMageHuntingZone::Contains(const FVector& Location) const
 
 void AMageHuntingZone::SpawnMissingEnemies()
 {
+	SpawnResources();
+
 	TArray<const AMageCharacter*> Players;
 	for (const AMageCharacter* Player : TActorRange<AMageCharacter>(GetWorld()))
 	{
@@ -108,8 +114,43 @@ AMageEnemy* AMageHuntingZone::SpawnEnemy(TSubclassOf<AMageEnemy> Enemy, const FV
 	if (New)
 	{
 		New->MaxPlayerLevel = MaxLevel;
+		New->Tier = Tier;
 	}
 	return New;
+}
+
+void AMageHuntingZone::SpawnResources()
+{
+	for (const FMageResourceSpawn& Kind : Resources)
+	{
+		int32 Missing = Kind.Node ? Kind.Amount : 0;
+		for (const AMageResourceNode* Node : Nodes)
+		{
+			Missing -= IsValid(Node) && Node->IsA(Kind.Node) ? 1 : 0;
+		}
+
+		// Many points are not good. What is still missing will be tried again the next time
+		for (int32 Attempt = 0; Attempt < 40 && Missing > 0; ++Attempt)
+		{
+			const FVector Point = GetActorLocation() + FVector(FMath::FRandRange(-0.9f, 0.9f) * Extent.X, FMath::FRandRange(-0.9f, 0.9f) * Extent.Y, 0.0f);
+			const bool bCrowded = FVector::Dist2D(Point, GetActorLocation() + BossOffset) < 600.0
+				|| Nodes.ContainsByPredicate([&Point](const AMageResourceNode* Node) { return IsValid(Node) && FVector::Dist2D(Node->GetActorLocation(), Point) < 400.0; });
+			FVector Floor;
+			// With room around to walk up to it
+			if (bCrowded || !FindSpawnPoint(Point, Floor) || GetWorld()->OverlapAnyTestByObjectType(Floor + FVector(0.0f, 0.0f, 160.0f), FQuat::Identity,
+				FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(150.0f)))
+			{
+				continue;
+			}
+
+			const FTransform Transform(FRotator(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f), Floor);
+			AMageResourceNode* Node = GetWorld()->SpawnActorDeferred<AMageResourceNode>(Kind.Node, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+			Node->Tier = Tier;
+			Node->FinishSpawning(Transform);
+			Nodes.Add(Node);
+			--Missing;
+		}
+	}
 }
 
 void AMageHuntingZone::SpawnBoss()

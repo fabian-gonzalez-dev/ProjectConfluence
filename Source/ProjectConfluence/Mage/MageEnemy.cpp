@@ -1,5 +1,6 @@
 #include "MageEnemy.h"
 #include "AbilitySystemComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
@@ -58,6 +59,11 @@ void AMageEnemy::Tick(float DeltaSeconds)
 	}
 }
 
+FVector AMageEnemy::GetFeetLocation() const
+{
+	return GetActorLocation() - FVector(0.0f, 0.0f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+}
+
 bool AMageEnemy::IsTouching(const AMageCharacterBase* Other) const
 {
 	const FVector Offset = Other->GetActorLocation() - GetActorLocation();
@@ -107,12 +113,13 @@ void AMageEnemy::DropItem(const AMageCharacter* Player, EMageRarity Rarity, cons
 		return;
 	}
 
-	// Of the level of the player, but an easy zone does not give the best pieces to an advanced one
+	// Always of the lowest level: they are improved with resources
 	FMageItem Item;
 	Item.Rarity = Rarity;
 	Item.Slot = static_cast<EMageItemSlot>(FMath::RandHelper(MageItems::SlotCount));
-	Item.Level = FMath::Min(Player->GetMageLevel(), MaxPlayerLevel);
-	AMageLoot::Drop(Looter, Item, GetActorLocation() + Offset - FVector(0.0f, 0.0f, GetSimpleCollisionHalfHeight()));
+	Item.Level = 1;
+	Item.Tier = Tier;
+	AMageLoot::Drop(Looter, Item, GetFeetLocation() + Offset);
 }
 
 void AMageEnemy::OnDied()

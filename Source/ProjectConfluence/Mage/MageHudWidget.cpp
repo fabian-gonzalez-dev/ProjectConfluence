@@ -276,8 +276,13 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 	{
 		LoadIcon(GetPetIcon(static_cast<EMagePetKind>(Index)));
 	}
+	for (int32 Index = 0; Index < MageResources::KindCount; ++Index)
+	{
+		LoadIcon(MageResources::GetName(static_cast<EMageResource>(Index)));
+	}
 	LoadIcon(TEXT("Backdrop"), FVector2f(596.0f, 472.0f));
 	LoadIcon(TEXT("FusionBackdrop"), FVector2f(440.0f, 480.0f));
+	LoadIcon(TEXT("UpgradeBackdrop"), FVector2f(440.0f, 480.0f));
 
 	// Only the buttons and the panels react to the mouse: through the rest you can still aim and shoot
 	SetVisibility(EVisibility::SelfHitTestInvisible);
@@ -324,9 +329,13 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 			[
 				SNew(SOverlay)
 				.Visibility(EVisibility::SelfHitTestInvisible)
-				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Skills", "Skills"), EMagePanel::Skills, MakeSkills()) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Skills", "Skills"), EMagePanel::Skills, MakeSkills(), SkillsWidth) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Character", "Character"), EMagePanel::Character, MakeCharacter()) ]
 				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Cooking", "Cooking"), EMagePanel::Cooking, MakeCooking()) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Smelting", "Smelting"), EMagePanel::Smelting, MakeRefining(EMageTrade::Smelting)) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Woodworking", "Woodworking"), EMagePanel::Woodworking, MakeRefining(EMageTrade::Woodworking)) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Weaving", "Weaving"), EMagePanel::Weaving, MakeRefining(EMageTrade::Weaving)) ]
+				+ SOverlay::Slot().VAlign(VAlign_Bottom)[ MakePanel(LOCTEXT("Leatherworking", "Leatherworking"), EMagePanel::Leatherworking, MakeRefining(EMageTrade::Leatherworking)) ]
 			]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 			[
@@ -341,11 +350,11 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 		+ SOverlay::Slot().HAlign(HAlign_Right)[ MakeWindow() ]
 
 		// Next to the bag, and above the abilities
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.0f, 0.0f, WindowWidth + PanelGap, 140.0f)
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.0f, 0.0f, WindowWidth + PanelGap, 110.0f)
 		[
 			SNew(SOverlay)
 			.Visibility(EVisibility::SelfHitTestInvisible)
-			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("CraftingStation", "Crafting Station"), EMagePanel::Fusion, MakeFusion(), FusionWidth) ]
+			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("CraftingStation", "Crafting Station"), EMagePanel::Upgrade, MakeCrafting(), CraftingWidth) ]
 			+ SOverlay::Slot().VAlign(VAlign_Center)[ MakePanel(LOCTEXT("Stash", "Stash"), EMagePanel::Stash, MakeStash(), StashWidth) ]
 		]
 
@@ -549,7 +558,7 @@ TSharedRef<SWidget> SMageHud::MakeButton(const FText& Label, const FText& Key, E
 TSharedRef<SWidget> SMageHud::MakePanel(const FText& Title, EMagePanel Panel, const TSharedRef<SWidget>& Content, float Width)
 {
 	return SNew(SBox).WidthOverride(Width)
-	.Visibility_Lambda([this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel ? EVisibility::Visible : EVisibility::Collapsed; })
+	.Visibility_Lambda([this, Panel] { return HUD.IsValid() && (HUD->GetPanel() == Panel || (Panel == EMagePanel::Upgrade && IsCrafting())) ? EVisibility::Visible : EVisibility::Collapsed; })
 	[
 		SNew(SBorder).BorderImage(&PanelFrame).Padding(20.0f)
 		// Otherwise clicking on the panel would also cast
@@ -572,7 +581,7 @@ bool SMageHud::IsWindowOpen() const
 float SMageHud::GetCoveredFraction() const
 {
 	const float Width = GetTickSpaceGeometry().GetLocalSize().X;
-	const float Covered = !IsWindowOpen() ? 0.0f : WindowWidth + (IsFusing() ? PanelGap + FusionWidth : IsStashOpen() ? PanelGap + StashWidth : 0.0f);
+	const float Covered = !IsWindowOpen() ? 0.0f : WindowWidth + (IsCrafting() ? PanelGap + CraftingWidth : IsStashOpen() ? PanelGap + StashWidth : 0.0f);
 	return Width > 0.0f ? FMath::Min(Covered / Width, 1.0f) : 0.0f;
 }
 
@@ -680,6 +689,26 @@ TSharedRef<SWidget> SMageHud::MakeStorage(const FText& Label, EMageStorage Stora
 		Grid->AddSlot(Index % 10, Index / 10)[ SNew(SBox).WidthOverride(53.0f).HeightOverride(53.0f)[ MakeCell(Index, Storage) ] ];
 	}
 
+	const TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+	auto AddButton = [this, &Buttons](const FText& Text, float Width, TFunction<void()> OnClicked)
+	{
+		Buttons->AddSlot().AutoWidth().Padding(8.0f, 0.0f, 0.0f, 0.0f)
+		[
+			SNew(SBox).WidthOverride(Width).HeightOverride(34.0f)
+			[
+				SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.OnClicked_Lambda([OnClicked] { OnClicked(); return FReply::Handled(); })
+				[ SNew(STextBlock).Font(Font(13)).ColorAndOpacity(PaleGold).Text(Text) ]
+			]
+		];
+	};
+	if (Storage == EMageStorage::Stash)
+	{
+		AddButton(LOCTEXT("StoreAll", "Store all"), 110.0f, [this] { MoveAllItems(true); });
+		AddButton(LOCTEXT("TakeAll", "Take all"), 110.0f, [this] { MoveAllItems(false); });
+	}
+	AddButton(LOCTEXT("Sort", "Sort"), 84.0f, [this, Storage] { SortItems(Storage); });
+
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().Padding(3.0f, 0.0f, 3.0f, 8.0f)
 		[
@@ -697,17 +726,17 @@ TSharedRef<SWidget> SMageHud::MakeStorage(const FText& Label, EMageStorage Stora
 					return FText::Format(INVTEXT("{0}   {1} / {2}"), Label, Used, Size);
 				})
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				SNew(SBox).WidthOverride(84.0f).HeightOverride(34.0f)
-				[
-					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
-					.OnClicked_Lambda([this, Storage] { SortItems(Storage); return FReply::Handled(); })
-					[ SNew(STextBlock).Font(Font(13)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Sort", "Sort")) ]
-				]
-			]
+			+ SHorizontalBox::Slot().AutoWidth()[ Buttons ]
 		]
 		+ SVerticalBox::Slot().AutoHeight()[ Grid ];
+}
+
+void SMageHud::MoveAllItems(bool bToStash)
+{
+	if (GetController())
+	{
+		GetController()->ServerMoveAllItems(bToStash);
+	}
 }
 
 void SMageHud::SortItems(EMageStorage Storage)
@@ -717,7 +746,7 @@ void SMageHud::SortItems(EMageStorage Storage)
 		return;
 	}
 
-	if (IsFusing() && Storage == EMageStorage::Bag)
+	if (IsCrafting() && Storage == EMageStorage::Bag)
 	{
 		HUD->FollowSort();
 	}
@@ -953,11 +982,17 @@ void SMageHud::DescribeItem(int32 Index, EMageStorage Storage)
 		return;
 	}
 
+	if (Item.IsStack())
+	{
+		DescribeStack(Item, Storage);
+		return;
+	}
+
 	Details.Title = FText::FromString(MageItems::GetName(Item));
 	Details.Color = MageItems::GetColor(Item.Rarity);
-	Details.Kind = FText::Format(LOCTEXT("ItemKind", "Level {0}     Power {1}"), Item.Level, MageItems::GetPower(Item));
+	Details.Kind = FText::Format(LOCTEXT("ItemKind", "Tier {0}     Level {1} of {2}     Power {3}"), Item.Tier, Item.Level, MageItems::MaxLevel, MageItems::GetPower(Item));
 	Details.Value = FText::FromString(MageItems::DescribeValue(Item));
-	const FText Send = IsFusing() ? LOCTEXT("FuseClick", "Ctrl + click to place it or take it out")
+	const FText Send = IsCrafting() ? LOCTEXT("FuseClick", "Ctrl + click to place it or take it out")
 		: Storage == EMageStorage::Stash ? LOCTEXT("StashClick", "Ctrl + click to take it to the bag")
 		: IsStashOpen() ? LOCTEXT("StoreClick", "Ctrl + click to take it to the stash")
 		: bEquipment ? LOCTEXT("WornClick", "Ctrl + click to take it off") : LOCTEXT("BagClick", "Ctrl + click to put it on");
@@ -972,6 +1007,36 @@ void SMageHud::DescribeItem(int32 Index, EMageStorage Storage)
 		Details.ComparisonColor = FMath::IsNearlyZero(Difference) ? Details.Soft
 			: Difference > 0.0f ? FLinearColor(0.2f, 0.85f, 0.2f) : FLinearColor(1.0f, 0.2f, 0.12f);
 	}
+}
+
+void SMageHud::DescribeStack(const FMageItem& Stack, EMageStorage Storage)
+{
+	Details.Title = FText::FromString(MageItems::GetName(Stack));
+	Details.Color = MageResources::GetColor(Stack.Resource);
+	Details.Kind = FText::Format(LOCTEXT("StackKind", "Tier {0}     {1} of {2}"), Stack.Tier, Stack.Amount, MageResources::StackSize);
+	if (MageResources::IsRaw(Stack.Resource))
+	{
+		const EMageResource Refined = static_cast<EMageResource>(static_cast<int32>(Stack.Resource) + MageResources::RawCount);
+		Details.Value = FText::Format(LOCTEXT("RawValue", "{0} make 1 {1}, with {2}"), MageResources::RawPerTry, FText::FromString(MageResources::GetName(Refined)),
+			FText::FromString(MageTrades::GetName(MageResources::GetTrade(Refined))));
+	}
+	else
+	{
+		FString Pieces;
+		for (int32 Index = 0; Index < MageItems::SlotCount; ++Index)
+		{
+			const EMageItemSlot Slot = static_cast<EMageItemSlot>(Index);
+			if (MageItems::GetMaterial(Slot) == Stack.Resource)
+			{
+				Pieces += (Pieces.IsEmpty() ? TEXT("") : TEXT(", ")) + MageItems::GetSlotName(Slot);
+			}
+		}
+		Details.Value = FText::Format(LOCTEXT("RefinedValue", "Levels up tier {0} pieces: {1}"), Stack.Tier, FText::FromString(Pieces));
+	}
+	Details.Help = FText::Format(INVTEXT("{0}{1}{2}"), LOCTEXT("StackDragHelp", "Hold the left click to drag it"),
+		Storage == EMageStorage::Stash ? LOCTEXT("StackTake", "\nCtrl + click to take it to the bag") : IsStashOpen() ? LOCTEXT("StackStore", "\nCtrl + click to take it to the stash")
+			: IsUpgrading() && HUD->IsUpgradeResource(Stack) ? LOCTEXT("StackPlace", "\nCtrl + click to place it or take it out") : FText::GetEmpty(),
+		Storage == EMageStorage::Bag ? LOCTEXT("StackDestroy", "\nShift + right click to destroy it") : FText::GetEmpty());
 }
 
 void SMageHud::DescribeFood(EMageFood Kind)
@@ -1005,6 +1070,11 @@ const FSlateBrush* SMageHud::GetIcon(const FString& Name) const
 FString SMageHud::GetItemIcon(EMageItemSlot Slot)
 {
 	return MageItems::GetSlotName(Slot).Replace(TEXT(" "), TEXT(""));
+}
+
+FString SMageHud::GetIconName(const FMageItem& Item)
+{
+	return Item.IsStack() ? MageResources::GetName(Item.Resource) : GetItemIcon(Item.Slot);
 }
 
 FString SMageHud::GetFoodIcon(EMageFood Kind)
@@ -1045,7 +1115,7 @@ TSharedRef<SWidget> SMageHud::MakeFusionSlot(int32 Place)
 		.CanDrop([this, bMain](const FMageItemDrag& Dragged)
 		{
 			// The first piece is always the main one, wherever it is dropped
-			return bMain || GetMainItem().IsEmpty() ? Dragged.From != EMageStorage::Stash
+			return bMain || GetMainItem().IsEmpty() ? Dragged.From != EMageStorage::Stash && Dragged.Item.IsPiece()
 				: Dragged.From == EMageStorage::Bag && GetState()->IsFusionMaterial(HUD->GetMainIndex(), HUD->IsMainWorn(), Dragged.Index);
 		})
 		.OnDropped([this, bMain, Place](const FMageItemDrag& Dragged)
@@ -1140,6 +1210,272 @@ TSharedRef<SWidget> SMageHud::MakeFusion()
 		];
 }
 
+TSharedRef<SWidget> SMageHud::MakeCrafting()
+{
+	// Hidden instead of collapsed, so that the window keeps its size when changing tabs
+	const auto Shown = [this](EMagePanel Panel)
+	{
+		return TAttribute<EVisibility>::CreateLambda([this, Panel] { return HUD.IsValid() && HUD->GetPanel() == Panel ? EVisibility::SelfHitTestInvisible : EVisibility::Hidden; });
+	};
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)
+		[
+			SNew(SBox).HeightOverride(46.0f)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 4.0f, 0.0f)[ MakeTab(LOCTEXT("UpgradeTab", "Upgrade"), EMagePanel::Upgrade) ]
+				+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(4.0f, 0.0f, 0.0f, 0.0f)[ MakeTab(LOCTEXT("FusionTab", "Fusion"), EMagePanel::Fusion) ]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(EMagePanel::Upgrade))[ MakeUpgrade() ] ]
+			+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(EMagePanel::Fusion))[ MakeFusion() ] ]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeUpgradeSlot(bool bResource)
+{
+	const auto GetShown = [this, bResource] { return bResource ? GetPlacedResource() : GetMainItem(); };
+	return SNew(SMageCell).Highlight(&HighlightFrame)
+		.OnPressed([this, bResource](const FPointerEvent& Event)
+		{
+			if (!HUD.IsValid() || Event.GetEffectingButton() != EKeys::LeftMouseButton)
+			{
+				return;
+			}
+			if (bResource)
+			{
+				HUD->SetResourcePlaced(false);
+			}
+			else
+			{
+				HUD->ChoosePiece(INDEX_NONE, false);
+			}
+		})
+		// Each one goes to its place, wherever it is dropped
+		.CanDrop([this](const FMageItemDrag& Dragged)
+		{
+			return HUD.IsValid() && Dragged.From != EMageStorage::Stash && (Dragged.Item.IsPiece() || HUD->IsUpgradeResource(Dragged.Item));
+		})
+		.OnDropped([this](const FMageItemDrag& Dragged)
+		{
+			if (!HUD.IsValid())
+			{
+				return;
+			}
+			if (Dragged.Item.IsPiece())
+			{
+				HUD->ChoosePiece(Dragged.Index, Dragged.From == EMageStorage::Equipment);
+			}
+			else
+			{
+				HUD->SetResourcePlaced(true);
+			}
+		})
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()[ MakeItemLook(GetShown) ]
+			+ SOverlay::Slot().Padding(14.0f)
+			[
+				// Which resource goes there, once it is known
+				SNew(SMageIcon).Color(FLinearColor(1.0f, 1.0f, 1.0f, 0.2f))
+				.Image_Lambda([this, bResource, GetShown]() -> const FSlateBrush*
+				{
+					const FMageItem Main = GetMainItem();
+					return bResource && GetShown().IsEmpty() && MageItems::CanLevelUp(Main) ? GetIcon(MageResources::GetName(MageItems::GetMaterial(Main.Slot))) : nullptr;
+				})
+			]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeUpgrade()
+{
+	const TSharedRef<SOverlay> Area = SNew(SOverlay)
+		+ SOverlay::Slot()[ SNew(SMageIcon).Image(GetIcon(TEXT("UpgradeBackdrop"))) ];
+	const auto Place = [&Area](const FBox2f& Where, const TSharedRef<SWidget>& Content)
+	{
+		Area->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(Where.Min.X, Where.Min.Y, 0.0f, 0.0f)
+		[ SNew(SBox).WidthOverride(Where.GetSize().X).HeightOverride(Where.GetSize().Y)[ Content ] ];
+	};
+
+	// From the piece and the resource to the result. They light up when there is enough. UpgradeBackdrop.svg has their grooves
+	const auto Channel = [this, &Place](const FBox2f& Where)
+	{
+		Place(Where, SNew(SImage).Image(FCoreStyle::Get().GetBrush("GenericWhiteBox"))
+			.ColorAndOpacity_Lambda([this] { return CanUpgrade() ? FLinearColor(1.0f, 0.6f, 0.12f) : FLinearColor(0.05f, 0.045f, 0.03f); }));
+	};
+	Channel(FBox2f(FVector2f(160.0f, 142.0f), FVector2f(280.0f, 148.0f)));
+	Channel(FBox2f(FVector2f(217.0f, 148.0f), FVector2f(223.0f, 290.0f)));
+
+	Place(FBox2f(FVector2f(30.0f, 40.0f), FVector2f(160.0f, 250.0f)), MakeUpgradeSlot(false));
+	Place(FBox2f(FVector2f(155.0f, 290.0f), FVector2f(285.0f, 440.0f)), MakeUpgradeSlot(true));
+	// How it will be, dimmed until it can be done
+	Place(FBox2f(FVector2f(280.0f, 40.0f), FVector2f(410.0f, 250.0f)),
+		SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).Padding(0.0f)
+		.ColorAndOpacity_Lambda([this] { return CanUpgrade() ? FLinearColor::White : FLinearColor(1.0f, 1.0f, 1.0f, 0.35f); })
+		[ MakeItemLook([this] { return MageItems::CanLevelUp(GetMainItem()) ? MageItems::GetLeveledUp(GetMainItem()) : FMageItem(); }) ]);
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
+		[ SNew(STextBlock).Font(Font(13)).Text(LOCTEXT("UpgradeAlways", "It always works")) ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[ SNew(SBox).WidthOverride(440.0f).HeightOverride(480.0f)[ Area ] ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 10.0f)
+		[
+			SNew(SBox).HeightOverride(66.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[ SNew(STextBlock).Font(Font(12, false)).Justification(ETextJustify::Center).Text_Lambda([this] { return DescribeUpgrade(); }) ]
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(SBox).WidthOverride(300.0f).HeightOverride(54.0f)
+			[
+				SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.IsEnabled_Lambda([this] { return CanUpgrade(); })
+				.OnClicked_Lambda([this]
+				{
+					if (GetController() && CanUpgrade())
+					{
+						GetController()->ServerLevelUp(HUD->GetMainIndex(), HUD->IsMainWorn(), GetMainItem());
+					}
+					return FReply::Handled();
+				})
+				[ SNew(STextBlock).Font(Font(18)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Upgrade", "Upgrade")) ]
+			]
+		];
+}
+
+FMageItem SMageHud::GetPlacedResource() const
+{
+	const FMageItem Main = GetMainItem();
+	if (!HUD.IsValid() || !HUD->IsResourcePlaced() || !MageItems::CanLevelUp(Main))
+	{
+		return FMageItem();
+	}
+	const EMageResource Material = MageItems::GetMaterial(Main.Slot);
+	const int32 Carried = CountResource(Material, Main.Tier);
+	return Carried > 0 ? FMageItem::MakeStack(Material, Main.Tier, Carried) : FMageItem();
+}
+
+bool SMageHud::CanUpgrade() const
+{
+	return !GetPlacedResource().IsEmpty() && GetState()->CanLevelUpItem(HUD->GetMainIndex(), HUD->IsMainWorn());
+}
+
+FText SMageHud::DescribeUpgrade() const
+{
+	const FMageItem Main = GetMainItem();
+	if (Main.IsEmpty())
+	{
+		return LOCTEXT("UpgradeHelp", "Place first the piece you want to upgrade:\ndrag it here or press Ctrl + click on it");
+	}
+	if (!MageItems::CanLevelUp(Main))
+	{
+		return FText::FromString(MageItems::GetName(Main) + TEXT("\nIt already has the highest level of its tier"));
+	}
+
+	const EMageResource Material = MageItems::GetMaterial(Main.Slot);
+	const FString Name = MageItems::GetName(FMageItem::MakeStack(Material, Main.Tier, 1));
+	const int32 Cost = MageItems::GetLevelUpCost(Main.Level);
+	const int32 Carried = CountResource(Material, Main.Tier);
+	const FString Next = Carried < Cost ? FString::Printf(TEXT("It takes %d %s, and you carry %d"), Cost, *Name, Carried)
+		: GetPlacedResource().IsEmpty() ? FString::Printf(TEXT("Now place %s: it takes %d"), *Name, Cost)
+		: FString::Printf(TEXT("It takes %d of your %d %s"), Cost, Carried, *Name);
+	const FMageItem Better = MageItems::GetLeveledUp(Main);
+	return FText::FromString(FString::Printf(TEXT("%s:  level %d  >  %d\n%s  >  %s\n%s"),
+		*MageItems::GetName(Main), Main.Level, Better.Level, *MageItems::DescribeValue(Main), *MageItems::DescribeValue(Better), *Next));
+}
+
+TSharedRef<SWidget> SMageHud::MakeResource(EMageResource Resource, int32 Tier)
+{
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(SBox).WidthOverride(76.0f).HeightOverride(76.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SImage).Image(&SlotFrame) ]
+				+ SOverlay::Slot().Padding(8.0f)[ SNew(SMageIcon).Image(GetIcon(MageResources::GetName(Resource))) ]
+				+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(8.0f, 4.0f)
+				[ SNew(STextBlock).Font(Font(13)).Text_Lambda([this, Resource, Tier] { return FText::AsNumber(CountResource(Resource, Tier)); }) ]
+			]
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 4.0f, 0.0f, 0.0f)
+		[ SNew(STextBlock).Font(Font(12)).Text(FText::FromString(MageItems::GetName(FMageItem::MakeStack(Resource, Tier, 1)))) ];
+}
+
+TSharedRef<SWidget> SMageHud::MakeRecipe(EMageTrade Refining, int32 Tier)
+{
+	const EMageResource Raw = MageResources::GetRaw(Refining);
+	const EMageResource Refined = MageResources::GetRefined(Refining);
+	const auto MakeRefineButton = [this, Refining, Tier](const FText& Label, bool bAll)
+	{
+		return SNew(SBox).HeightOverride(44.0f)
+		[
+			SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+			.IsEnabled_Lambda([this, Refining, Tier] { return GetState() && GetState()->CanRefine(Refining, Tier); })
+			.OnClicked_Lambda([this, Refining, Tier, bAll]
+			{
+				if (GetController())
+				{
+					GetController()->ServerRefine(Refining, Tier, bAll);
+				}
+				return FReply::Handled();
+			})
+			[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text(Label) ]
+		];
+	};
+
+	return SNew(SVerticalBox)
+		// The first tier always, and the others when there is something of them
+		.Visibility_Lambda([this, Raw, Refined, Tier]
+		{
+			return Tier == 1 || CountResource(Raw, Tier) + CountResource(Refined, Tier) > 0 ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed;
+		})
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeResource(Raw, Tier) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Justification(ETextJustify::Center)
+				.Text(FText::Format(LOCTEXT("Recipe", "{0}  >  1"), MageResources::RawPerTry))
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeResource(Refined, Tier) ]
+		]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 14.0f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 5.0f, 0.0f)[ MakeRefineButton(LOCTEXT("RefineOne", "Refine"), false) ]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(5.0f, 0.0f, 0.0f, 0.0f)[ MakeRefineButton(LOCTEXT("RefineAll", "Refine all"), true) ]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeRefining(EMageTrade Refining)
+{
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 12.0f)
+		[
+			SNew(STextBlock).Font(Font(13))
+			.Text_Lambda([this, Refining]
+			{
+				const int32 Level = GetTrade(Refining).Level;
+				return FText::Format(LOCTEXT("RefiningLevel", "Level {0}     Success {1} %"), Level, FMath::RoundToInt(MageResources::GetRefiningChance(Level) * 100.0f));
+			})
+		];
+	for (int32 Tier = 1; Tier <= MageItems::MaxTier; ++Tier)
+	{
+		List->AddSlot().AutoHeight()[ MakeRecipe(Refining, Tier) ];
+	}
+	List->AddSlot().AutoHeight()
+	[
+		SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+		.Text(LOCTEXT("RefiningHelp", "It uses what is in your bag.\nIf it fails, the raw resources are lost,\nbut you learn the same"))
+	];
+	return List;
+}
+
 void SMageHud::Fuse()
 {
 	AMagePlayerController* Player = GetController();
@@ -1228,6 +1564,16 @@ bool SMageHud::IsFusing() const
 	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Fusion;
 }
 
+bool SMageHud::IsUpgrading() const
+{
+	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Upgrade;
+}
+
+bool SMageHud::IsCrafting() const
+{
+	return HUD.IsValid() && HUD->IsCrafting();
+}
+
 bool SMageHud::IsStashOpen() const
 {
 	return HUD.IsValid() && HUD->GetPanel() == EMagePanel::Stash;
@@ -1275,7 +1621,7 @@ FText SMageHud::DescribeFusion() const
 	const FMageItem Fused = MageItems::GetFused(Main);
 	return FText::FromString(FString::Printf(TEXT("%s  >  %s\n%s  >  %s\n%s"),
 		*MageItems::GetName(Main), *MageItems::GetName(Fused), *MageItems::DescribeValue(Main), *MageItems::DescribeValue(Fused),
-		*(Missing > 0 ? FString::Printf(TEXT("Place %d more of the same kind and rarity"), Missing) : FString(TEXT("If it fails, only the materials are lost")))));
+		*(Missing > 0 ? FString::Printf(TEXT("Place %d more of the same kind, rarity and tier"), Missing) : FString(TEXT("If it fails, only the materials are lost")))));
 }
 
 TSharedRef<SWidget> SMageHud::MakeItemLook(const TFunction<FMageItem()>& GetShown)
@@ -1286,7 +1632,7 @@ TSharedRef<SWidget> SMageHud::MakeItemLook(const TFunction<FMageItem()>& GetShow
 			SNew(SImage).Image_Lambda([this, GetShown]() -> const FSlateBrush*
 			{
 				const FMageItem Item = GetShown();
-				return Item.IsEmpty() ? &SlotFrame : &RarityFrames[static_cast<int32>(Item.Rarity)];
+				return !Item.IsPiece() ? &SlotFrame : &RarityFrames[static_cast<int32>(Item.Rarity)];
 			})
 		]
 		+ SOverlay::Slot().Padding(5.0f)
@@ -1294,7 +1640,7 @@ TSharedRef<SWidget> SMageHud::MakeItemLook(const TFunction<FMageItem()>& GetShow
 			SNew(SMageIcon).Image_Lambda([this, GetShown]() -> const FSlateBrush*
 			{
 				const FMageItem Item = GetShown();
-				return Item.IsEmpty() ? nullptr : GetIcon(GetItemIcon(Item.Slot));
+				return Item.IsEmpty() ? nullptr : GetIcon(GetIconName(Item));
 			})
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(7.0f, 3.0f)
@@ -1302,7 +1648,15 @@ TSharedRef<SWidget> SMageHud::MakeItemLook(const TFunction<FMageItem()>& GetShow
 			SNew(STextBlock).Font(Font(11)).Text_Lambda([GetShown]
 			{
 				const FMageItem Item = GetShown();
-				return Item.IsEmpty() ? FText::GetEmpty() : FText::Format(LOCTEXT("CellLevel", "Lv {0}"), Item.Level);
+				return Item.IsEmpty() ? FText::GetEmpty() : Item.IsStack() ? FText::AsNumber(Item.Amount) : FText::Format(LOCTEXT("CellLevel", "Lv {0}"), Item.Level);
+			})
+		]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(6.0f, 2.0f)
+		[
+			SNew(STextBlock).Font(Font(9)).ColorAndOpacity(PaleGold).Text_Lambda([GetShown]
+			{
+				const FMageItem Item = GetShown();
+				return Item.IsEmpty() ? FText::GetEmpty() : FText::Format(LOCTEXT("CellTier", "T{0}"), Item.Tier);
 			})
 		];
 }
@@ -1371,7 +1725,7 @@ TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, EMageStorage Storage)
 		SNew(SImage).Image(&MainFrame)
 		.Visibility_Lambda([this, Index, Storage]
 		{
-			return IsFusing() && HUD->GetMainIndex() == Index && Storage == (HUD->IsMainWorn() ? EMageStorage::Equipment : EMageStorage::Bag)
+			return IsCrafting() && HUD->GetMainIndex() == Index && Storage == (HUD->IsMainWorn() ? EMageStorage::Equipment : EMageStorage::Bag)
 				? EVisibility::HitTestInvisible : EVisibility::Collapsed;
 		})
 	];
@@ -1380,7 +1734,11 @@ TSharedRef<SWidget> SMageHud::MakeCell(int32 Index, EMageStorage Storage)
 		Look->AddSlot()
 		[
 			SNew(SImage).Image(&MaterialFrame)
-			.Visibility_Lambda([this, Index] { return IsFusing() && HUD->GetMaterials().Contains(Index) ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			.Visibility_Lambda([this, Index]
+			{
+				return (IsFusing() && HUD->GetMaterials().Contains(Index)) || (IsCrafting() && HUD->IsResourcePlaced() && HUD->IsUpgradeResource(GetItem(Index, EMageStorage::Bag)))
+					? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			})
 		];
 	}
 	Cells.Add({ Cell, Index, Storage });
@@ -1405,7 +1763,7 @@ void SMageHud::OnCellPressed(const FPointerEvent& Event, int32 Index, EMageStora
 		{
 			HUD->SetMaterial(HUD->GetMaterials().Find(Index), INDEX_NONE);
 		}
-		else if (IsFusing() && !HUD->IsMainWorn() && HUD->GetMainIndex() == Index)
+		else if (IsCrafting() && !HUD->IsMainWorn() && HUD->GetMainIndex() == Index)
 		{
 			HUD->ChoosePiece(INDEX_NONE, false);
 		}
@@ -1421,7 +1779,12 @@ void SMageHud::SendItem(int32 Index, EMageStorage Storage)
 		return;
 	}
 
-	if (IsFusing())
+	// The resources cannot be worn
+	if (Item.IsStack() && !IsStashOpen() && !IsUpgrading())
+	{
+		return;
+	}
+	if (IsCrafting())
 	{
 		HUD->PlacePiece(Index, Storage == EMageStorage::Equipment);
 		return;
@@ -1440,7 +1803,7 @@ void SMageHud::DropItem(const FMageItemDrag& Dragged, EMageStorage Storage, int3
 	}
 
 	GetController()->ServerMoveItem(Dragged.From, Dragged.Index, Dragged.Item, Storage, Index);
-	if (IsFusing())
+	if (IsCrafting())
 	{
 		HUD->FollowMove(Dragged.From, Dragged.Index, Storage, Index);
 	}
@@ -1448,7 +1811,35 @@ void SMageHud::DropItem(const FMageItemDrag& Dragged, EMageStorage Storage, int3
 
 TSharedRef<SWidget> SMageHud::MakeSkills()
 {
-	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 14.0f, 0.0f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ MakeCombatSkills() ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+			[ MakeTrades(LOCTEXT("CraftingSkills", "Crafting"), { EMageTrade::Crafting, EMageTrade::Cooking }) ]
+		]
+		+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(14.0f, 0.0f, 0.0f, 0.0f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[ MakeTrades(LOCTEXT("GatheringSkills", "Gathering"), { EMageTrade::Mining, EMageTrade::Logging, EMageTrade::Harvesting, EMageTrade::Skinning }) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 0.0f)
+			[ MakeTrades(LOCTEXT("RefiningSkills", "Refining"), { EMageTrade::Smelting, EMageTrade::Woodworking, EMageTrade::Weaving, EMageTrade::Leatherworking }) ]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeCombatSkills()
+{
+	// The abilities have no level of their own: it is that of the mage
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("CombatSkills", "Combat")) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
+			[ SNew(STextBlock).Font(Font(12)).Text_Lambda([this] { return FText::Format(LOCTEXT("MageLevel", "Mage level {0}"), GetState() ? GetState()->GetMageLevel() : 1); }) ]
+		];
 	const FText Keys[] = { LOCTEXT("LeftClick", "Left click"), LOCTEXT("RightClick", "Right click"), INVTEXT("Q"), INVTEXT("E") };
 	for (int32 Index = 0; Index < static_cast<int32>(EMageAbilitySlot::Count); ++Index)
 	{
@@ -1462,35 +1853,105 @@ TSharedRef<SWidget> SMageHud::MakeSkills()
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 			[
-				SNew(STextBlock).Font(Font(12, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+				SNew(STextBlock).Font(Font(11, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
 				.Text_Lambda([this, Index]
 				{
 					const UMageAbility* Ability = GetClass().Slots[Index].Ability.GetDefaultObject();
-					return FText::Format(LOCTEXT("SkillValues", "Damage {0}     Mana {1}     Cooldown {2} s"),
+					return FText::Format(LOCTEXT("SkillValues", "Damage {0}   Mana {1}   Cooldown {2} s"),
 						FMath::RoundToInt(Ability->GetDamageFor(GetPlayer())), Ability->GetManaCost(), Decimals(Ability->GetCooldownFor(GetPlayer())));
 				})
 			]
 		];
 	}
+	return List;
+}
 
-	List->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 8.0f)
-	[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("Trades", "Secondary skills")) ];
-	const TCHAR* Trades[] = { TEXT("Crafting"), TEXT("Cooking") };
-	static_assert(UE_ARRAY_COUNT(Trades) == static_cast<int32>(EMageTrade::Count));
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Trades); ++Index)
+TSharedRef<SWidget> SMageHud::MakeTrades(const FText& Title, const TArray<EMageTrade>& Shown)
+{
+	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
+		[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(Title) ];
+	for (const EMageTrade Trade : Shown)
 	{
-		List->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+		List->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 10.0f)
 		[
-			SNew(STextBlock).Font(Font(13))
-			.Text_Lambda([this, Index, Name = FString(Trades[Index])]
-			{
-				const FMageTradeProgress Trade = GetState() ? GetState()->GetTrades()[Index] : FMageTradeProgress();
-				return FText::FromString(Trade.Level >= FMageTradeProgress::MaxLevel ? FString::Printf(TEXT("%s:  level %d"), *Name, Trade.Level)
-					: FString::Printf(TEXT("%s:  level %d   (%d / %d XP)"), *Name, Trade.Level, Trade.Experience, FMageTradeProgress::GetExperienceToNextLevel(Trade.Level)));
-			})
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(STextBlock).Font(Font(13)).Text(FText::FromString(MageTrades::GetName(Trade))) ]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[ SNew(STextBlock).Font(Font(12)).Text_Lambda([this, Trade] { return FText::Format(LOCTEXT("TradeLevel", "Level {0}"), GetTrade(Trade).Level); }) ]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f)
+			[
+				SNew(SBox).HeightOverride(6.0f)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()[ SNew(SImage).Image(&BarFill).ColorAndOpacity(FLinearColor(0.08f, 0.08f, 0.1f)) ]
+					+ SOverlay::Slot()
+					[
+						SNew(SMageFill).Brush(&BarFill).bHorizontal(true).Color(FLinearColor(0.85f, 0.55f, 0.12f))
+						.Fraction_Lambda([this, Trade]
+						{
+							const FMageTradeProgress Progress = GetTrade(Trade);
+							return Progress.Level >= FMageTradeProgress::MaxLevel ? 1.0f
+								: static_cast<float>(Progress.Experience) / FMageTradeProgress::GetExperienceToNextLevel(Progress.Level);
+						})
+					]
+				]
+			]
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1.0f)
+				[
+					SNew(STextBlock).Font(Font(11, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+					.Text_Lambda([this, Trade] { return DescribeTrade(Trade, GetTrade(Trade).Level); })
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(STextBlock).Font(Font(11, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+					.Text_Lambda([this, Trade]
+					{
+						const FMageTradeProgress Progress = GetTrade(Trade);
+						return Progress.Level >= FMageTradeProgress::MaxLevel ? LOCTEXT("HighestTrade", "Highest")
+							: FText::Format(LOCTEXT("TradeExperience", "{0} / {1} XP"), Progress.Experience, FMageTradeProgress::GetExperienceToNextLevel(Progress.Level));
+					})
+				]
+			]
 		];
 	}
 	return List;
+}
+
+FText SMageHud::DescribeTrade(EMageTrade Trade, int32 Level)
+{
+	const auto Percent = [](float Fraction) { return FMath::RoundToInt(Fraction * 100.0f); };
+	switch (Trade)
+	{
+	case EMageTrade::Crafting:
+		return FText::Format(LOCTEXT("CraftingValue", "Fusion chance +{0} %"), Level - 1);
+	case EMageTrade::Cooking:
+		return FText::Format(LOCTEXT("CookingValue", "Food recovers {0} %"), Percent(MageFood::GetHealedLife(Level)));
+	case EMageTrade::Mining:
+	case EMageTrade::Logging:
+	case EMageTrade::Harvesting:
+	case EMageTrade::Skinning:
+		return FText::Format(LOCTEXT("GatheringValue", "Time {0} s   Extra {1} %"), Decimals(MageResources::GetGatheringTime(Level)), Percent(MageResources::GetExtraChance(Level)));
+	default:
+		return FText::Format(LOCTEXT("RefiningValue", "Success {0} %"), Percent(MageResources::GetRefiningChance(Level)));
+	}
+}
+
+FMageTradeProgress SMageHud::GetTrade(EMageTrade Trade) const
+{
+	return GetState() ? GetState()->GetTrade(Trade) : FMageTradeProgress();
+}
+
+int32 SMageHud::CountResource(EMageResource Resource, int32 Tier) const
+{
+	return GetState() ? GetState()->CountResource(Resource, Tier) : 0;
 }
 
 TSharedRef<SWidget> SMageHud::MakeCharacter()

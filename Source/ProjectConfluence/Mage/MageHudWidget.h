@@ -55,13 +55,28 @@ private:
 	TSharedRef<SWidget> MakeFoodCell(EMageFood Kind);
 	TSharedRef<SWidget> MakeCosmetics();
 	TSharedRef<SWidget> MakePetSkin(EMagePetKind Kind);
+	/** The crafting station: a tab to go up a level and another one for the rarity */
+	TSharedRef<SWidget> MakeCrafting();
+	TSharedRef<SWidget> MakeUpgrade();
+	/** Where the piece to be improved is dropped, or the resource it takes */
+	TSharedRef<SWidget> MakeUpgradeSlot(bool bResource);
+	/** With everything of it that is in the bag. Empty if it was not placed */
+	FMageItem GetPlacedResource() const;
+	bool CanUpgrade() const;
+	FText DescribeUpgrade() const;
 	TSharedRef<SWidget> MakeFusion();
 	/** Where the piece to be improved is dropped, or with a Place from 0, one of its materials */
 	TSharedRef<SWidget> MakeFusionSlot(int32 Place = INDEX_NONE);
 	TSharedRef<SWidget> MakeCooking();
+	/** The window of the station of a refining skill */
+	TSharedRef<SWidget> MakeRefining(EMageTrade Refining);
+	TSharedRef<SWidget> MakeRecipe(EMageTrade Refining, int32 Tier);
+	/** Icon, amount in the bag and name */
+	TSharedRef<SWidget> MakeResource(EMageResource Resource, int32 Tier);
 	TSharedRef<SWidget> MakeStash();
 	/** All the spaces of the bag or the stash, with how many are used and the button that sorts them */
 	TSharedRef<SWidget> MakeStorage(const FText& Label, EMageStorage Storage, int32 Size);
+	void MoveAllItems(bool bToStash);
 	void SortItems(EMageStorage Storage);
 	/** A space where a piece can be. It can be dragged to another one */
 	TSharedRef<SWidget> MakeCell(int32 Index, EMageStorage Storage);
@@ -81,6 +96,8 @@ private:
 	/** Of the piece to be improved, from 0 to 1 */
 	float GetFusionChance() const;
 	void Fuse();
+	bool IsCrafting() const;
+	bool IsUpgrading() const;
 	bool IsFusing() const;
 	bool IsStashOpen() const;
 	bool CanFuse() const;
@@ -88,15 +105,25 @@ private:
 	/** Card about what is under the cursor */
 	TSharedRef<SWidget> MakeDetails();
 	void DescribeItem(int32 Index, EMageStorage Storage);
+	void DescribeStack(const FMageItem& Stack, EMageStorage Storage);
 	void DescribeFood(EMageFood Kind);
 
 	/** The icons are the files of Content/Mage/Icons */
 	const FSlateBrush* GetIcon(const FString& Name) const;
 	static FString GetItemIcon(EMageItemSlot Slot);
 	static FString GetFoodIcon(EMageFood Kind);
+	/** Of a piece or a stack */
+	static FString GetIconName(const FMageItem& Item);
 	static FString GetPetIcon(EMagePetKind Kind);
 
+	/** Every skill of the player: combat, gathering, refining and crafting */
 	TSharedRef<SWidget> MakeSkills();
+	TSharedRef<SWidget> MakeCombatSkills();
+	TSharedRef<SWidget> MakeTrades(const FText& Title, const TArray<EMageTrade>& Shown);
+	/** What its level gives */
+	static FText DescribeTrade(EMageTrade Trade, int32 Level);
+	FMageTradeProgress GetTrade(EMageTrade Trade) const;
+	int32 CountResource(EMageResource Resource, int32 Tier) const;
 	TSharedRef<SWidget> MakeCharacter();
 
 	const AMageCharacter* GetPlayer() const;
@@ -157,9 +184,11 @@ private:
 
 	static constexpr float WindowWidth = 640.0f;
 	static constexpr float PanelWidth = 380.0f;
+	/** Two columns. Wider, it would cover the abilities */
+	static constexpr float SkillsWidth = 620.0f;
 	/** Ten spaces, like the bag */
 	static constexpr float StashWidth = 636.0f;
-	static constexpr float FusionWidth = 480.0f;
+	static constexpr float CraftingWidth = 480.0f;
 	/** Between the window and the panel of a station */
 	static constexpr float PanelGap = 16.0f;
 	static constexpr float DetailsWidth = 330.0f;

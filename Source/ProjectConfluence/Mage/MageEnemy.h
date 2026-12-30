@@ -22,6 +22,9 @@ public:
 	/** Players of this level or higher learn nothing from it. Set by the hunting zone */
 	int32 MaxPlayerLevel = MAX_int32;
 
+	/** Of what it drops. Set by the hunting zone */
+	int32 Tier = 1;
+
 	/** Shown with its life at the top of the screen. Empty for common monsters */
 	virtual FString GetBossName() const { return FString(); }
 
@@ -48,6 +51,9 @@ protected:
 
 	/** Leaves a random piece of that rarity on the ground */
 	void DropItem(const AMageCharacter* Player, EMageRarity Rarity, const FVector& Offset = FVector::ZeroVector) const;
+
+	/** On the ground, below it. Also valid once it is dead, when it no longer collides */
+	FVector GetFeetLocation() const;
 
 	bool IsTouching(const AMageCharacterBase* Other) const;
 

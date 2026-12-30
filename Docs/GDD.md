@@ -120,10 +120,11 @@ Controls:
 | E | Ultimate |
 | Wheel | Zoom |
 | Left click on the name of a piece on the ground | Pick it up |
-| Left click on the name of the altar, the stash, the crafting station or the cooking station | Use it, from up to 3 m away. From farther away, the mage walks there and uses it on arrival, except the altar, which needs another click. Moving with WASD cancels the walk |
+| Left click on the name of an ore vein, a tree, a fiber plant or a dead animal | Gather it. From farther away, the mage walks there first. Moving or casting interrupts it |
+| Left click on the name of the altar, the stash or a station | Use it, from up to 3 m away. From farther away, the mage walks there and uses it on arrival, except the altar, which needs another click. Moving with WASD cancels the walk |
 | R | Eat |
 | Hold the left click on a piece, in the inventory | Drag it to another space |
-| Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off |
+| Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off. Resources are also sent to the stash, or to the Upgrade tab of the crafting station |
 | I, K, C | Open the inventory, skills or character window |
 | Esc | Close the open window |
 | 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
@@ -134,9 +135,11 @@ Interface:
 - Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana. Next to them, the food with its key, amount and cooldown.
 - Bottom right: buttons for inventory, skills and character.
 - The inventory takes the whole right side of the screen and has two tabs:
-  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Hovering over a piece shows a card with its level, power, stat and what is worn in its place. A piece is dragged to any space where it fits, and if there was another one they change places. A click without dragging does nothing, and Shift + right click destroys a piece of the bag.
+  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Resources share the bag with the pieces, and show their amount. Every space shows the tier in its corner. Hovering over a piece shows a card with its tier, level, power, stat and what is worn in its place. A piece is dragged to any space where it fits, and if there was another one they change places. A click without dragging does nothing, and Shift + right click destroys a piece of the bag.
   - Cosmetics: for now, only the skin of the pet.
+- The skills window has every skill with its level and values, in four groups: combat, gathering, refining and crafting. Combat abilities have no level of their own: the one shown is that of the mage.
 - The stash and the crafting station open next to the inventory, so that pieces can be dragged between them.
+- The crafting station has two tabs: Upgrade, to go up a level, and Fusion, to improve the rarity. The chosen piece stays when changing between them.
 
 Switching class does not reset cooldowns; dying does. The class is kept after dying.
 
@@ -182,9 +185,8 @@ Yes, secondary skills, inspired by New World: Aeternum. They go up by practicing
 | --- | --- | --- | --- |
 | Crafting | Fusing equipment, whether it works or not | Better chances of fusing | In the prototype |
 | Cooking | Cooking dishes, 15 XP each | Better food: each level adds 1 point to the life it recovers | In the prototype |
-| Mining | _Pending_ | _Pending_ | Planned |
-| Logging | _Pending_ | _Pending_ | Planned |
-| Gathering | _Pending_ | _Pending_ | Planned |
+| Gathering: mining, logging, harvesting and skinning | Gathering that resource, 15 XP each time | Each level takes 0.1 s less and adds 5 points to the chance of getting one more | In the prototype |
+| Refining: smelting, woodworking, weaving and leatherworking | Refining that resource, 10 XP per try, whether it works or not | Each level adds 2 points to the chance of success | In the prototype |
 
 - Each skill has 20 levels. Going up takes 50 XP times the current level.
 - They are shown in the skills window and saved with the rest of the progress.
@@ -208,12 +210,16 @@ Only stats. There is one piece per slot, and each slot improves a different stat
 | Accessories | Mana ring | Maximum mana | +5 |
 | Food | The next dish to eat | Recovers life when eaten | |
 
-- The values are multiplied by the rarity, and grow 10 % per level of the piece.
+- The values are multiplied by the rarity, and grow 10 % per level of the piece. A tier is worth as much as the ten levels of the one before: a piece of tier 2 and level 1 is just above one of tier 1 and level 10.
+- The tier is that of the hunting zone where the piece was found: tier 1 in Hunting Zone 1 (levels 1-10), tier 2 in the next one, and so on. It never changes.
+- Each piece goes from level 1 to 10 within its tier.
 - Every class uses the same pieces with the same values. The rule that all classes have the same damage and attack speed refers to the values without equipment.
-- Each piece has a power: 10 for a common one of level 1, multiplied in the same way. The power of the player is the sum of what they wear, and will be needed to reach the next zones.
+- Each piece has a power: 10 for a common one of tier 1 and level 1, multiplied in the same way. The power of the player is the sum of what they wear, and will be needed to reach the next zones.
+- The staff, grimoire, hat, robe, gloves and boots worn are seen on the body of the mage, also by the other players. Each kind has its own figure, with details in the color of its rarity. The grimoire floats open next to the mage. Accessories are not seen.
 - The bag has 50 spaces. Bag, equipment and stash are saved with the rest of the progress.
 - The stash is a chest in the city with 100 more spaces. Each player only sees their own pieces, and it can only be used next to it.
-- The bag and the stash each have a button that sorts their pieces: by kind (in the order of the table above), then the best rarity first, and then the highest level.
+- The stash has two more buttons: one stores everything in the bag, and the other takes everything out. What does not fit stays where it was, and what is worn is not moved.
+- The bag and the stash each have a button that sorts their pieces: by kind (in the order of the table above), then the best rarity first, then the highest tier, and then the highest level. Resources go after the pieces, with their stacks joined.
 
 **How are they obtained?**
 
@@ -228,20 +234,54 @@ Monsters only drop common and uncommon pieces. The better ones are crafted by fu
 | Legendary | Gold | x4 | Only by fusing | Highest rarity | |
 
 - Beetles drop twice as often, and bats half as often.
-- The piece has the level of the player, up to the highest level of the zone.
+- The piece is always level 1, of the tier of the zone.
 - Each player rolls separately and only sees their own pieces, so nobody competes for them.
 - They are picked up by clicking on their name, from up to 6 m away, and disappear after one minute. If the bag is full they stay on the ground.
 
 **How does fusing work?**
 
-At the crafting station in the city, next to the path to the portal.
+In the Fusion tab of the crafting station, in the city.
 
-- The first piece you place at the station, from the bag or worn, is the main one. Then you place 3 more of the same kind and rarity from the bag, which are the materials. Worn pieces are never used as materials.
+- The first piece you place at the station, from the bag or worn, is the main one. Then you place 3 more of the same kind, rarity and tier from the bag, which are the materials. Worn pieces are never used as materials.
 - Pieces are placed by dragging them or with Ctrl + click, and taken out by clicking on them at the station or with Ctrl + click again.
 - The button below shows the chance of success, and only works with the 4 pieces in place.
 - If it works, the main piece goes up one rarity and keeps its level.
 - If it fails, the 3 materials are lost and the main piece is kept.
 - Each crafting level above the first adds 1 point to every chance.
+
+**How do pieces go up a level?**
+
+In the Upgrade tab of the same station, spending refined resources of the tier of the piece. It always works, and the piece keeps its rarity.
+
+First you place the piece, from the bag or worn, and then its resource, by dragging them or with Ctrl + click. The tab shows how the piece will be, and both stay in place to go up again.
+
+| Resource | Pieces |
+| --- | --- |
+| Planks | Staff and grimoire |
+| Cloth | Hat and robe |
+| Leather | Gloves and boots |
+| Ingot | Life ring, mana ring and amulet |
+
+- Going up costs as many as the current level: 1 from 1 to 2, 2 from 2 to 3, and so on. Reaching level 10 takes 45 in total.
+- They are taken from the bag, from all the stacks of that resource.
+
+**How are resources obtained?**
+
+Raw resources are gathered in the hunting zones, and refined in the city, each at its own station.
+
+| Raw | From | Gathering skill | Refined | Refining skill | Station |
+| --- | --- | --- | --- | --- | --- |
+| Ore | Ore veins | Mining | Ingot | Smelting | Smelter |
+| Wood | Pale trees | Logging | Planks | Woodworking | Woodshop |
+| Fiber | Fiber plants | Harvesting | Cloth | Weaving | Loom |
+| Hide | Dead animals | Skinning | Leather | Leatherworking | Tannery |
+
+- Gathering takes 3 s and gives 2, or 3 with luck: 0 % at skill level 1, up to 95 % at level 20, when it takes 1.1 s. Moving or casting interrupts it, but being hit does not.
+- Hunting Zone 1 has 5 ore veins, 5 trees and 5 fiber plants, in random places each game. After a player uses one, it is empty for them for 60 s.
+- Each player gathers separately: what one uses is still full for the others. The same goes for dead animals: their body stays on the ground for one minute, and each player can skin it once.
+- Refining spends 2 raw ones per try, with a 60 % chance of making one at skill level 1, up to 98 % at level 20. If it fails they are lost.
+- Resources have the tier of their zone, and keep it when refined. Different tiers do not stack.
+- They take up room in the bag and the stash, in stacks of 50.
 
 **Will there be pets?**
 
@@ -288,10 +328,9 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 - To use a portal, just walk into it.
 - Each player travels on their own: some can be in the city while others hunt.
 - The hunting zone has its own portal back to the city.
-- The altar where elements are combined is in the city, next to the path to the portal.
-- The crafting station is in the city too, on the other side of the path.
-- The cooking station is in the city, next to the fountain.
-- The stash is on the other side of the fountain.
+- The four refining stations are next to the portal, where players arrive with what they gathered: the smelter and the woodshop on the left of the path, and the loom and the tannery on the right.
+- The stash is on the left of the fountain, with the crafting and cooking stations just below it.
+- The altar where elements are combined is on the right of the fountain.
 - Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
@@ -345,7 +384,7 @@ The King Slime is the sub-boss of Hunting Zone 1:
 - It lives at the far end of the zone and comes back 5 minutes after dying.
 - It drops 3 uncommon pieces for each player that is near and, the first time, its miniature as a pet.
 
-Animals live there too, up to 3 chickens (20 health) and 2 pigs (50 health). They never attack, run away for 3 s when they are hurt, and give no XP.
+Animals live there too, up to 3 chickens (20 health) and 2 pigs (50 health). They never attack, run away for 3 s when they are hurt, and give no XP. When they die their body stays on the ground, and hides are only obtained by skinning it.
 
 Monsters belong to their hunting zone: they only appear while a player is inside. The first zone keeps up to 2 slimes, 3 bats, 1 goblin and 1 beetle at a time, and replaces the missing ones in random order. They see players up to 25 m away.
 
@@ -374,5 +413,5 @@ _Pending_
 - Zones: the starting city and one hunting zone
 - Enemies: 4 different small monsters
 - Animals: 2, chicken and pig
-- Secondary skills: crafting and cooking
+- Secondary skills: crafting, cooking, four of gathering and four of refining
 - Bosses: one sub-boss, the King Slime; the first boss comes with Hunting Zone 2

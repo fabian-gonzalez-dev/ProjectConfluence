@@ -10,8 +10,31 @@ enum class EMageTrade : uint8
 	Crafting,
 	Cooking,
 
+	// Gathering, in the hunting zones
+	Mining,
+	Logging,
+	Harvesting,
+	Skinning,
+
+	// Refining what was gathered, in the city
+	Smelting,
+	Woodworking,
+	Weaving,
+	Leatherworking,
+
 	Count UMETA(Hidden)
 };
+
+namespace MageTrades
+{
+	inline FString GetName(EMageTrade Trade)
+	{
+		const TCHAR* Names[] = { TEXT("Crafting"), TEXT("Cooking"), TEXT("Mining"), TEXT("Logging"), TEXT("Harvesting"), TEXT("Skinning"),
+			TEXT("Smelting"), TEXT("Woodworking"), TEXT("Weaving"), TEXT("Leatherworking") };
+		static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(EMageTrade::Count));
+		return Names[static_cast<int32>(Trade)];
+	}
+}
 
 /** Progress of a player in one of them */
 USTRUCT()

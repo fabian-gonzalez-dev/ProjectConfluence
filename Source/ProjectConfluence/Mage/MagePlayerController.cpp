@@ -6,6 +6,7 @@
 #include "MageHUD.h"
 #include "MageLoot.h"
 #include "MagePlayerState.h"
+#include "MageResourceNode.h"
 #include "MageSaveGame.h"
 #include "MageStation.h"
 #include "Misc/CommandLine.h"
@@ -13,12 +14,19 @@
 
 namespace
 {
-	/** Whether someone is close enough to use a station or the altar */
+	/** Whether what is there is still what the player saw. A stack may have grown meanwhile */
+	bool IsSame(const FMageItem& Current, const FMageItem& Seen)
+	{
+		return Current == Seen || Current.StacksWith(Seen);
+	}
+
+	/** Whether someone is close enough to use a station, the altar or a place to gather */
 	bool IsInReachOf(const AActor* Place, const AActor* Player)
 	{
 		const AMageStation* Station = Cast<AMageStation>(Place);
 		const AMageAltar* Altar = Cast<AMageAltar>(Place);
-		return (Station && Station->IsInReach(Player)) || (Altar && Altar->IsInReach(Player));
+		const AMageResourceNode* Node = Cast<AMageResourceNode>(Place);
+		return (Station && Station->IsInReach(Player)) || (Node && Node->IsInReach(Player)) || (Altar && Altar->IsInReach(Player));
 	}
 }
 
@@ -185,7 +193,7 @@ void AMagePlayerController::ServerSortItems_Implementation(EMageStorage Storage)
 void AMagePlayerController::ServerMoveItem_Implementation(EMageStorage From, int32 FromIndex, const FMageItem& Item, EMageStorage To, int32 ToIndex)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
-	if (!State || Item.IsEmpty() || !State->GetStorage(From).IsValidIndex(FromIndex) || !(State->GetStorage(From)[FromIndex] == Item))
+	if (!State || Item.IsEmpty() || !State->GetStorage(From).IsValidIndex(FromIndex) || !IsSame(State->GetStorage(From)[FromIndex], Item))
 	{
 		return;
 	}
@@ -198,6 +206,22 @@ void AMagePlayerController::ServerMoveItem_Implementation(EMageStorage From, int
 	if (!State->MoveItem(From, FromIndex, To, ToIndex) && ToIndex == INDEX_NONE)
 	{
 		ClientWarn(To == EMageStorage::Stash ? TEXT("The stash is full") : TEXT("The bag is full"));
+	}
+}
+
+void AMagePlayerController::ServerMoveAllItems_Implementation(bool bToStash)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (!State || !CanUseStash())
+	{
+		return;
+	}
+
+	const EMageStorage From = bToStash ? EMageStorage::Bag : EMageStorage::Stash;
+	const EMageStorage To = bToStash ? EMageStorage::Stash : EMageStorage::Bag;
+	if (!State->MoveAllItems(From, To))
+	{
+		ClientWarn(bToStash ? TEXT("The stash is full") : TEXT("The bag is full"));
 	}
 }
 
@@ -261,11 +285,15 @@ void AMagePlayerController::Interact(AActor* Actor)
 		WalkSide = 0;
 		WalkClosest = TNumericLimits<double>::Max();
 	}
+	else if (AMageResourceNode* Node = Cast<AMageResourceNode>(Actor))
+	{
+		ServerGather(Node);
+	}
 	else if (!Station)
 	{
 		Body->UseAltar();
 	}
-	else if (HUD->GetPanel() != Station->GetPanel())
+	else if (HUD->GetPanel() != Station->GetPanel() && !(HUD->IsCrafting() && Station->GetPanel() == EMagePanel::Upgrade))
 	{
 		// Clicking again does not close it, so that a double click works too
 		HUD->TogglePanel(Station->GetPanel());
@@ -295,7 +323,7 @@ void AMagePlayerController::Walk(AMageCharacter* Body)
 	{
 		WalkTarget.Reset();
 		// Combining elements cannot be undone and what it offers is only seen from close, so the altar waits for another click
-		if (Target->IsA<AMageStation>())
+		if (!Target->IsA<AMageAltar>())
 		{
 			Interact(Target);
 		}
@@ -329,6 +357,8 @@ FVector AMagePlayerController::FindWay(const AMageCharacter* Body, const FVector
 	const FVector Start = Body->GetActorLocation() + FVector(0.0f, 0.0f, Step * 0.5f);
 	FCollisionQueryParams Params;
 	Params.AddIgnoredActor(Body);
+	// Some of the places to gather are solid
+	Params.AddIgnoredActor(WalkTarget.Get());
 	const auto IsClear = [&](const FVector& Direction, double Length)
 	{
 		return !GetWorld()->SweepTestByChannel(Start, Start + Direction * Length, FQuat::Identity, ECC_Pawn, Shape, Params);
@@ -420,6 +450,79 @@ void AMagePlayerController::ClientFused_Implementation(bool bWorked, const FMage
 	}
 }
 
+void AMagePlayerController::ServerLevelUp_Implementation(int32 Index, bool bWorn, const FMageItem& Main)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	const AMageCharacter* Body = GetPawn<AMageCharacter>();
+	if (!State || !Body || !Body->IsAlive() || !AMageStation::IsNear<AMageCraftingStation>(Body))
+	{
+		return;
+	}
+
+	const TArray<FMageItem>& From = bWorn ? State->GetEquipment() : State->GetBag();
+	if (From.IsValidIndex(Index) && From[Index] == Main && State->LevelUpItem(Index, bWorn))
+	{
+		ClientLeveledUp(From[Index]);
+	}
+}
+
+void AMagePlayerController::ClientLeveledUp_Implementation(const FMageItem& Item)
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		HUD->ShowNotice(FString::Printf(TEXT("%s is now level %d"), *MageItems::GetName(Item), Item.Level), MageItems::GetColor(Item.Rarity));
+	}
+}
+
+void AMagePlayerController::ServerRefine_Implementation(EMageTrade Refining, int32 Tier, bool bAll)
+{
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	const AMageCharacter* Body = GetPawn<AMageCharacter>();
+	const bool bNear = Body && Body->IsAlive() && (Refining == EMageTrade::Smelting ? AMageStation::IsNear<AMageSmelter>(Body)
+		: Refining == EMageTrade::Woodworking ? AMageStation::IsNear<AMageWoodshop>(Body)
+		: Refining == EMageTrade::Weaving ? AMageStation::IsNear<AMageLoom>(Body)
+		: Refining == EMageTrade::Leatherworking && AMageStation::IsNear<AMageTannery>(Body));
+	if (!State || !bNear)
+	{
+		return;
+	}
+
+	int32 Made = 0;
+	int32 Failed = 0;
+	while (const TOptional<bool> Worked = State->Refine(Refining, Tier, FMath::FRand()))
+	{
+		++(*Worked ? Made : Failed);
+		if (!bAll)
+		{
+			break;
+		}
+	}
+	if (Made + Failed > 0)
+	{
+		ClientRefined(Refining, Tier, Made, Failed);
+	}
+}
+
+void AMagePlayerController::ClientRefined_Implementation(EMageTrade Refining, int32 Tier, int32 Made, int32 Failed)
+{
+	if (AMageHUD* HUD = GetHUD<AMageHUD>())
+	{
+		const FString Name = MageItems::GetName(FMageItem::MakeStack(MageResources::GetRefined(Refining), Tier, 1));
+		HUD->ShowNotice(Made == 0 ? FString::Printf(TEXT("%s: failed"), *Name)
+			: Failed == 0 ? FString::Printf(TEXT("%s x%d"), *Name, Made) : FString::Printf(TEXT("%s x%d   (%d failed)"), *Name, Made, Failed),
+			Made > 0 ? MageResources::GetColor(MageResources::GetRefined(Refining)) : FLinearColor(1.0f, 0.4f, 0.2f));
+	}
+}
+
+void AMagePlayerController::ServerGather_Implementation(AMageResourceNode* Node)
+{
+	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
+	{
+		// It checks everything else
+		Body->StartGathering(Node);
+	}
+}
+
 void AMagePlayerController::ServerCook_Implementation(EMageFood Dish)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
@@ -453,7 +556,9 @@ void AMagePlayerController::ClientItemFound_Implementation(const FMageItem& Item
 {
 	if (AMageHUD* HUD = GetHUD<AMageHUD>())
 	{
-		HUD->ShowNotice(FString::Printf(TEXT("%s   (level %d)"), *MageItems::GetName(Item), Item.Level), MageItems::GetColor(Item.Rarity));
+		HUD->ShowNotice(Item.IsStack() ? FString::Printf(TEXT("%s x%d"), *MageItems::GetName(Item), Item.Amount)
+			: FString::Printf(TEXT("%s   (T%d, level %d)"), *MageItems::GetName(Item), Item.Tier, Item.Level),
+			Item.IsStack() ? MageResources::GetColor(Item.Resource) : MageItems::GetColor(Item.Rarity));
 	}
 }
 
@@ -473,7 +578,7 @@ void AMagePlayerController::ClientWarn_Implementation(const FString& Text)
 	}
 }
 
-void AMagePlayerController::GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level)
+void AMagePlayerController::GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int32 Level, int32 Tier)
 {
 #if !UE_BUILD_SHIPPING
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
@@ -481,10 +586,22 @@ void AMagePlayerController::GiveItem(EMageItemSlot Slot, EMageRarity Rarity, int
 	Item.Slot = Slot;
 	Item.Rarity = Rarity;
 	Item.Level = Level;
+	Item.Tier = Tier;
 	Item = MageItems::Validate(Item);
 	if (HasAuthority() && State && !Item.IsEmpty())
 	{
 		State->AddItem(Item);
+	}
+#endif
+}
+
+void AMagePlayerController::GiveResource(EMageResource Resource, int32 Amount, int32 Tier)
+{
+#if !UE_BUILD_SHIPPING
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	if (HasAuthority() && State && Resource < EMageResource::Count && Tier >= 1 && Tier <= MageItems::MaxTier)
+	{
+		State->AddItem(FMageItem::MakeStack(Resource, Tier, Amount));
 	}
 #endif
 }
