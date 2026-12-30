@@ -127,7 +127,7 @@ protected:
 
 	// Each kind sets these in its constructor
 	FString ZoneName = TEXT("Slime Forest");
-	FString Inhabitants = TEXT("Slimes, goblins and beetles");
+	FString Inhabitants = TEXT("Slimes, goblins and mushroom brutes");
 	/** In stops: negative is darker */
 	float Exposure = 0.0f;
 	FLinearColor Tint = FLinearColor::White;

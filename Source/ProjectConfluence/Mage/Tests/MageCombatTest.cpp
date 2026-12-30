@@ -35,7 +35,9 @@
 #include "MageIceAbilities.h"
 #include "MageItems.h"
 #include "MageKingSlime.h"
+#include "MageHazard.h"
 #include "MageLoot.h"
+#include "MageMushroom.h"
 #include "MageOutfit.h"
 #include "MagePet.h"
 #include "MagePlayerController.h"
@@ -750,7 +752,8 @@ bool FMageZoneTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("No bats, they live in the cave"), Hunt.Count<AMageBat>(), 0);
 	TestEqual(TEXT("The goblins appear"), Hunt.Count<AMageGoblin>(), 2);
-	TestEqual(TEXT("The beetle appears"), Hunt.Count<AMageBeetle>(), 1);
+	TestEqual(TEXT("The mushroom appears"), Hunt.Count<AMageMushroomBrute>(), 1);
+	TestEqual(TEXT("No beetles, they live in the desert"), Hunt.Count<AMageBeetle>(), 0);
 	return true;
 }
 
@@ -801,8 +804,8 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageMonstersTest, "Mage.Monsters", EAutomation
 bool FMageMonstersTest::RunTest(const FString& Parameters)
 {
 	// Every one of them manages to hurt a player that stays still
-	const TSubclassOf<AMageEnemy> Kinds[] = { AMageSpider::StaticClass(), AMageScorpion::StaticClass(), AMageMummy::StaticClass(), AMageWolf::StaticClass(),
-		AMageFrostShaman::StaticClass(), AMageIceGolem::StaticClass(), AMageMagmaSlime::StaticClass(), AMageImp::StaticClass(), AMageMagmaGolem::StaticClass(),
+	const TSubclassOf<AMageEnemy> Kinds[] = { AMageMushroomBrute::StaticClass(), AMageRat::StaticClass(), AMageSpider::StaticClass(), AMageScorpion::StaticClass(), AMageMummy::StaticClass(), AMageWolf::StaticClass(),
+		AMageFrostShaman::StaticClass(), AMageIceGolem::StaticClass(), AMageSalamander::StaticClass(), AMageImp::StaticClass(), AMageMagmaGolem::StaticClass(),
 		AMageSpiderQueen::StaticClass(), AMageEmperorScorpion::StaticClass(), AMageFrostGiant::StaticClass(), AMageMagmaLord::StaticClass() };
 	for (const TSubclassOf<AMageEnemy>& Kind : Kinds)
 	{
@@ -850,6 +853,87 @@ bool FMageMonstersTest::RunTest(const FString& Parameters)
 	Slime->JoinZone(3, 30);
 	Strong.Advance(0.5f);
 	TestEqual(TEXT("80 % more damage in the third tier"), Mage->GetAttributes()->GetHealth(), 82.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageHazardsTest, "Mage.Hazards", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageHazardsTest::RunTest(const FString& Parameters)
+{
+	const auto Life = [](const AMageCharacterBase* Who) { return Who->GetAttributes()->GetHealth(); };
+
+	// Rats bite more often together
+	float Bitten[2];
+	for (int32 Case = 0; Case < 2; ++Case)
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageRat* Rat = Test.SpawnWalking<AMageRat>(150.0f, 0.0f);
+		for (int32 Index = 0; Case == 1 && Index < 3; ++Index)
+		{
+			// Only there to be counted
+			Test.SpawnWalking<AMageRat>(-150.0f, (Index - 1) * 80.0f)->SetActorTickEnabled(false);
+		}
+		Test.Advance(8.0f);
+		Bitten[Case] = 100.0f - Life(Mage);
+		TestTrue(TEXT("The rat stays close"), FVector::Dist2D(Rat->GetActorLocation(), Mage->GetActorLocation()) < 400.0);
+	}
+	TestTrue(FString::Printf(TEXT("A pack bites more often: %.0f alone, %.0f together"), Bitten[0], Bitten[1]), Bitten[0] >= 16.0f && Bitten[1] >= Bitten[0] * 1.3f);
+
+	// The mushroom warns, poisons whoever stays, and once more when it dies
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageMushroomBrute* Brute = Test.SpawnWalking<AMageMushroomBrute>(190.0f, 0.0f);
+		Test.Advance(0.6f);
+		TestTrue(TEXT("Releases the spores, which do not hurt yet"), Test.Count<AMageSpores>() == 1 && Life(Mage) == 100.0f);
+		Test.Advance(0.9f);
+		TestTrue(TEXT("Then they poison"), Life(Mage) < 100.0f);
+
+		MageCombat::ApplyDamage(nullptr, Brute, 1000.0f);
+		TestEqual(TEXT("More when it dies"), Test.Count<AMageSpores>(), 2);
+		Test.Advance(3.0f);
+		const float Before = Life(Mage);
+		Test.Advance(1.0f);
+		TestTrue(TEXT("They go on without it"), Life(Mage) < Before);
+		Test.Advance(2.5f);
+		TestEqual(TEXT("And end"), Test.Count<AMageSpores>(), 0);
+		const float After = Life(Mage);
+		Test.Advance(1.0f);
+		TestTrue(TEXT("Without killing on their own"), Life(Mage) >= After && Mage->IsAlive());
+	}
+
+	// The salamander goes past, and its trail hurts whoever steps on it
+	{
+		FTestWorld Test;
+		Test.AddFloor();
+		AMageCharacter* Mage = Test.SpawnWalking<AMageCharacter>(0.0f, 0.0f);
+		AMageSalamander* Salamander = Test.SpawnWalking<AMageSalamander>(700.0f, 0.0f);
+		bool bPassed = false;
+		for (int32 Step = 0; Step < 50 && !bPassed; ++Step)
+		{
+			Test.Advance(0.1f);
+			bPassed = Salamander->GetActorLocation().X < -200.0;
+		}
+		TestTrue(TEXT("Runs past the player"), bPassed);
+		TestTrue(TEXT("Leaves several flames"), Test.Count<AMageFlames>() >= 3);
+		Salamander->Destroy();
+		Test.Advance(4.0f);
+		TestEqual(TEXT("Which go out"), Test.Count<AMageFlames>(), 0);
+
+		// Two at once hurt the same as one: 10 per second, and none to monsters
+		MageCombat::HealFully(Mage);
+		AMageSlime* Slime = Test.SpawnWalking<AMageSlime>(1500.0f, 0.0f);
+		Slime->SetActorTickEnabled(false);
+		AMageHazard::Leave(AMageFlames::StaticClass(), Slime, Mage->GetActorLocation() - FVector(0.0f, 0.0f, 90.0f), 10.0f, 75.0f);
+		AMageHazard::Leave(AMageFlames::StaticClass(), Slime, Mage->GetActorLocation() - FVector(0.0f, 0.0f, 90.0f), 10.0f, 75.0f);
+		AMageHazard::Leave(AMageFlames::StaticClass(), Slime, Slime->GetActorLocation(), 10.0f, 75.0f);
+		Test.Advance(5.0f);
+		const float Lost = 100.0f - Life(Mage);
+		TestTrue(FString::Printf(TEXT("Does not add up: %.0f lost"), Lost), Lost >= 25.0f && Lost <= 45.0f);
+		TestEqual(TEXT("Monsters do not burn"), Life(Slime), 60.0f);
+	}
 	return true;
 }
 

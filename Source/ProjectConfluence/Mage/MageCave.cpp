@@ -3,6 +3,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "MageBat.h"
@@ -85,6 +86,64 @@ void AMageSpider::UpdateBehavior(AMageCharacter* Target)
 	Chase(Target);
 }
 
+AMageRat::AMageRat()
+{
+	InitialHealth = 25.0f;
+	InitialMoveSpeed = 360.0f;
+	AttackDamage = 4.0f;
+	AttackInterval = 1.2f;
+	ExperienceReward = 5;
+	LootMultiplier = 0.5f;
+	Color = FLinearColor(0.2f, 0.15f, 0.13f);
+
+	GetCapsuleComponent()->InitCapsuleSize(30.0f, 30.0f);
+	Body->SetRelativeLocation(FVector(-8.0f, 0.0f, -8.0f));
+	Body->SetRelativeScale3D(FVector(0.7f, 0.4f, 0.38f));
+	MageVisuals::SetShape(Body, MageVisuals::Sphere);
+
+	const FLinearColor Skin(0.75f, 0.35f, 0.35f);
+	const FLinearColor Eye(1.0f, 0.05f, 0.02f);
+	AddPart(TEXT("Head"), MageVisuals::Cone, FVector(34.0f, 0.0f, -8.0f), FVector(0.28f, 0.28f, 0.42f), Color, FRotator(-95.0f, 0.0f, 0.0f));
+	AddPart(TEXT("Nose"), MageVisuals::Sphere, FVector(55.0f, 0.0f, -10.0f), FVector(0.07f), Skin);
+	AddPart(TEXT("LeftEar"), MageVisuals::Sphere, FVector(20.0f, -13.0f, 8.0f), FVector(0.06f, 0.18f, 0.18f), Skin);
+	AddPart(TEXT("RightEar"), MageVisuals::Sphere, FVector(20.0f, 13.0f, 8.0f), FVector(0.06f, 0.18f, 0.18f), Skin);
+	AddPart(TEXT("LeftEye"), MageVisuals::Sphere, FVector(34.0f, -8.0f, -1.0f), FVector(0.06f), Eye);
+	AddPart(TEXT("RightEye"), MageVisuals::Sphere, FVector(34.0f, 8.0f, -1.0f), FVector(0.06f), Eye);
+	AddPart(TEXT("Tail"), MageVisuals::Cone, FVector(-66.0f, 0.0f, -8.0f), FVector(0.07f, 0.07f, 0.6f), Skin, FRotator(80.0f, 0.0f, 0.0f));
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		AddPart(*FString::Printf(TEXT("Paw%d"), Index), MageVisuals::Sphere,
+			FVector(Index < 2 ? 12.0f : -26.0f, Index % 2 ? 14.0f : -14.0f, -25.0f), FVector(0.16f, 0.1f, 0.1f), Skin);
+	}
+}
+
+void AMageRat::UpdateBehavior(AMageCharacter* Target)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Now < RunEnd)
+	{
+		AddMovementInput(RunDirection);
+		return;
+	}
+	if (!Chase(Target))
+	{
+		return;
+	}
+
+	int32 Pack = 0;
+	for (const AMageRat* Other : TActorRange<AMageRat>(GetWorld()))
+	{
+		Pack += Other != this && Other->IsAlive() && FVector::Dist2D(Other->GetActorLocation(), GetActorLocation()) <= PackRange ? 1 : 0;
+	}
+	const float Wait = AttackInterval / (1.0f + FrenzyPerRat * FMath::Min(Pack, 3));
+	NextAttackTime = Now + Wait;
+
+	// Around the player and a little away, to either side, and back in time for the next bite
+	const FVector Away = (GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
+	RunDirection = Away.RotateAngleAxis(FMath::RandBool() ? 60.0f : -60.0f, FVector::UpVector);
+	RunEnd = Now + Wait * 0.45f;
+}
+
 AMageSpiderling::AMageSpiderling()
 {
 	InitialHealth = 20.0f;
@@ -163,12 +222,13 @@ AMageMole::AMageMole()
 AMageCaveZone::AMageCaveZone()
 {
 	ZoneName = TEXT("Whispering Cave");
-	Inhabitants = TEXT("Bats and spiders");
+	Inhabitants = TEXT("Rats, bats and spiders");
 	Tier = 2;
 	MaxLevel = 20;
 	Enemies.Reset();
-	Enemies.Add({ AMageBat::StaticClass(), 6, 3 });
-	Enemies.Add({ AMageSpider::StaticClass(), 4, 1 });
+	Enemies.Add({ AMageRat::StaticClass(), 4, 4 });
+	Enemies.Add({ AMageBat::StaticClass(), 3, 3 });
+	Enemies.Add({ AMageSpider::StaticClass(), 3, 1 });
 	Animals.Reset();
 	Animals.Add({ AMageMole::StaticClass(), 4, 1 });
 	Boss = AMageSpiderQueen::StaticClass();

@@ -5,10 +5,10 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "MageAnimals.h"
-#include "MageBeetle.h"
 #include "MageCharacter.h"
 #include "MageGoblin.h"
 #include "MageKingSlime.h"
+#include "MageMushroom.h"
 #include "MagePortal.h"
 #include "MageResourceNode.h"
 #include "MageSlime.h"
@@ -30,7 +30,7 @@ AMageHuntingZone::AMageHuntingZone()
 
 	Enemies.Add({ AMageSlime::StaticClass(), 4, 1 });
 	Enemies.Add({ AMageGoblin::StaticClass(), 2, 1 });
-	Enemies.Add({ AMageBeetle::StaticClass(), 1, 1 });
+	Enemies.Add({ AMageMushroomBrute::StaticClass(), 1, 1 });
 	Animals.Add({ AMageChicken::StaticClass(), 3, 1 });
 	Animals.Add({ AMagePig::StaticClass(), 2, 1 });
 	Resources.Add({ AMageOreVein::StaticClass(), 5 });
@@ -218,7 +218,9 @@ void AMageHuntingZone::SpawnGroup(const FMageEnemySpawn& Spawn, const FVector& C
 		{
 			const FVector Point = GroupPoint + FRotator(0.0f, 360.0f * Index / Spawn.GroupSize, 0.0f).Vector() * (Spawn.GroupSize > 1 ? 90.0f : 0.0f);
 			FVector Floor;
-			if (FindSpawnPoint(Point, Floor))
+			// Free of obstacles and of other monsters: if one of the group did not fit, it would stay incomplete
+			if (FindSpawnPoint(Point, Floor) && !GetWorld()->OverlapAnyTestByObjectType(Floor + FVector(0.0f, 0.0f, 70.0f), FQuat::Identity,
+				FCollisionObjectQueryParams(ECC_TO_BITFIELD(ECC_WorldStatic) | ECC_TO_BITFIELD(ECC_Pawn)), FCollisionShape::MakeSphere(60.0f)))
 			{
 				Places.Add(Floor);
 			}

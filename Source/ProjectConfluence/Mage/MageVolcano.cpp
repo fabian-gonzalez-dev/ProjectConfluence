@@ -2,8 +2,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "MageCharacter.h"
 #include "MageEffects.h"
+#include "MageHazard.h"
 #include "MageVisuals.h"
 
 namespace
@@ -12,39 +14,75 @@ namespace
 	const FLinearColor Ash(0.05f, 0.035f, 0.035f);
 }
 
-AMageMagmaSlime::AMageMagmaSlime()
+AMageSalamander::AMageSalamander()
 {
-	InitialHealth = 70.0f;
-	InitialMoveSpeed = 240.0f;
-	AttackDamage = 8.0f;
-	ExperienceReward = 11;
-	Color = FLinearColor(0.9f, 0.16f, 0.01f);
+	InitialHealth = 60.0f;
+	InitialMoveSpeed = 330.0f;
+	AttackDamage = 9.0f;
+	ExperienceReward = 12;
+	Color = FLinearColor(0.3f, 0.03f, 0.01f);
 
-	// Pieces of cooled crust
-	for (int32 Index = 0; Index < 5; ++Index)
+	GetCapsuleComponent()->InitCapsuleSize(40.0f, 40.0f);
+	Body->SetRelativeLocation(FVector(-5.0f, 0.0f, -14.0f));
+	Body->SetRelativeScale3D(FVector(1.25f, 0.5f, 0.38f));
+	MageVisuals::SetShape(Body, MageVisuals::Sphere);
+
+	const FLinearColor Glow(1.0f, 0.75f, 0.05f);
+	AddPart(TEXT("Head"), MageVisuals::Sphere, FVector(62.0f, 0.0f, -10.0f), FVector(0.5f, 0.42f, 0.3f), Color);
+	AddPart(TEXT("LeftEye"), MageVisuals::Sphere, FVector(70.0f, -15.0f, 2.0f), FVector(0.12f), Glow);
+	AddPart(TEXT("RightEye"), MageVisuals::Sphere, FVector(70.0f, 15.0f, 2.0f), FVector(0.12f), Glow);
+	AddPart(TEXT("Tail"), MageVisuals::Cone, FVector(-92.0f, 0.0f, -14.0f), FVector(0.3f, 0.3f, 0.95f), Lava, FRotator(88.0f, 0.0f, 0.0f));
+	for (int32 Index = 0; Index < 4; ++Index)
 	{
-		const FRotator Around(35.0f, Index * 72.0f, 0.0f);
-		AddPart(*FString::Printf(TEXT("Crust%d"), Index), MageVisuals::Cube, FVector(0.0f, 0.0f, -10.0f) + Around.Vector() * FVector(44.0f, 44.0f, 40.0f), FVector(0.2f, 0.32f, 0.26f), Ash, Around);
+		// Flames along its back, and the legs to the sides
+		AddPart(*FString::Printf(TEXT("Crest%d"), Index), MageVisuals::Cone, FVector(32.0f - Index * 24.0f, 0.0f, 14.0f), FVector(0.17f, 0.12f, 0.34f), Lava, FRotator(25.0f, 0.0f, 0.0f));
+		const float Side = Index % 2 ? 1.0f : -1.0f;
+		AddPart(*FString::Printf(TEXT("Leg%d"), Index), MageVisuals::Cube, FVector(Index < 2 ? 30.0f : -34.0f, Side * 32.0f, -28.0f), FVector(0.14f, 0.4f, 0.12f), Color, FRotator(0.0f, 0.0f, Side * 20.0f));
 	}
 }
 
-void AMageMagmaSlime::UpdateBehavior(AMageCharacter* Target)
+void AMageSalamander::UpdateBehavior(AMageCharacter* Target)
 {
-	if (Chase(Target))
+	const double Now = GetWorld()->GetTimeSeconds();
+	const FVector Here = GetActorLocation();
+
+	// It also turns around when something stops it
+	const bool bBlocked = Now >= RunStart + 0.4 && GetVelocity().Size2D() < 60.0;
+	if (Now >= RunEnd || bBlocked || FVector::Dist2D(Here, RunGoal) < 60.0)
+	{
+		const FVector Offset = Target->GetActorLocation() - Here;
+		const FVector Forward = Offset.GetSafeNormal2D();
+		const FVector Side = FVector(-Forward.Y, Forward.X, 0.0f) * (FMath::RandBool() ? 1.0f : -1.0f);
+		// From afar it first gets close, so that it does not run to where the player no longer is. Then it brushes past, since it
+		// cannot go through
+		const double Distance = Offset.Size2D() > 900.0 ? Offset.Size2D() - 600.0 : Offset.Size2D() + Overrun;
+		RunGoal = Here + Forward * Distance + Side * 90.0 * Distance / FMath::Max(Offset.Size2D(), 90.0);
+		RunStart = Now;
+		RunEnd = Now + Distance / InitialMoveSpeed + 0.5;
+	}
+	AddMovementInput((RunGoal - Here).GetSafeNormal2D());
+
+	if (TryContactAttack(Target))
 	{
 		MageCombat::ApplyBurn(this, Target, 4.0f * DamageScale, 2.0f);
 	}
+	if (TrailRadius > 0.0f && !GetCharacterMovement()->IsFalling() && FVector::Dist2D(Here, LastFlame) >= TrailRadius * 1.5)
+	{
+		LastFlame = Here;
+		AMageHazard::Leave(AMageFlames::StaticClass(), this, GetFeetLocation() + FVector(0.0f, 0.0f, 3.0f), TrailDamage * DamageScale, TrailRadius);
+	}
 }
 
-AMageEmber::AMageEmber()
+AMageSalamanderling::AMageSalamanderling()
 {
 	InitialHealth = 20.0f;
 	InitialMoveSpeed = 300.0f;
 	AttackDamage = 3.0f;
 	ExperienceReward = 2;
 	LootMultiplier = 0.0f;
-	GetCapsuleComponent()->InitCapsuleSize(28.0f, 28.0f);
-	GetMesh()->SetRelativeScale3D(FVector(28.0f / 45.0f));
+	TrailRadius = 0.0f;
+	GetCapsuleComponent()->InitCapsuleSize(25.0f, 25.0f);
+	GetMesh()->SetRelativeScale3D(FVector(25.0f / 40.0f));
 }
 
 AMageImpFire::AMageImpFire()
@@ -82,7 +120,7 @@ AMageMagmaLord::AMageMagmaLord()
 {
 	BossName = TEXT("Magma Lord");
 	Pet = EMagePetKind::MagmaLord;
-	Minion = AMageEmber::StaticClass();
+	Minion = AMageSalamanderling::StaticClass();
 	InitialHealth = 2000.0f;
 	InitialMoveSpeed = 180.0f;
 	SpecialInterval = 4.5f;
@@ -132,11 +170,11 @@ AMageAshBoar::AMageAshBoar()
 AMageVolcanoZone::AMageVolcanoZone()
 {
 	ZoneName = TEXT("Ember Volcano");
-	Inhabitants = TEXT("Imps, magma slimes and magma golems");
+	Inhabitants = TEXT("Imps, fire salamanders and magma golems");
 	Tier = 5;
 	MaxLevel = 50;
 	Enemies.Reset();
-	Enemies.Add({ AMageMagmaSlime::StaticClass(), 4, 2 });
+	Enemies.Add({ AMageSalamander::StaticClass(), 4, 2 });
 	Enemies.Add({ AMageImp::StaticClass(), 2, 1 });
 	Enemies.Add({ AMageMagmaGolem::StaticClass(), 1, 1 });
 	Animals.Reset();

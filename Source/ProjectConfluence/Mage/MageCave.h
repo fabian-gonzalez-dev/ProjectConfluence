@@ -36,6 +36,34 @@ private:
 	FVector LeapTarget = FVector::ZeroVector;
 };
 
+/** Weak and fast, always in a pack. Bites and runs on, and the more rats there are around it, the more often it bites */
+UCLASS()
+class AMageRat : public AMageEnemy
+{
+	GENERATED_BODY()
+
+public:
+
+	AMageRat();
+
+protected:
+
+	virtual void UpdateBehavior(AMageCharacter* Target) override;
+
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float PackRange = 400.0f;
+
+	/** For each other rat within that range, up to 3 */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float FrenzyPerRat = 0.25f;
+
+private:
+
+	/** After a bite it runs in this direction until then */
+	FVector RunDirection = FVector::ZeroVector;
+	double RunEnd = 0.0;
+};
+
 /** Weak, comes with its queen */
 UCLASS()
 class AMageSpiderling : public AMageSpider
@@ -91,7 +119,7 @@ public:
 	AMageMole();
 };
 
-/** Second zone: a dark cave of bats and spiders */
+/** Second zone: a dark cave of rats, bats and spiders */
 UCLASS()
 class AMageCaveZone : public AMageHuntingZone
 {

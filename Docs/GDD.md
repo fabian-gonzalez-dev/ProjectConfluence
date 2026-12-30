@@ -170,7 +170,9 @@ Killing monsters gives experience (XP):
 | Wolf | 8 |
 | Frost shaman, imp | 12 |
 | Ice golem, magma golem | 30 |
-| Magma slime | 11 |
+| Fire salamander | 12 |
+| Mushroom brute | 30 |
+| Cave rat | 5 |
 
 These are the values in tier 1. In a zone of tier N they are multiplied by 2N - 1 (3 in tier 2, 5 in tier 3...), the same proportion as the XP that its levels take.
 
@@ -243,7 +245,7 @@ Monsters only drop common and uncommon pieces. The better ones are crafted by fu
 | Epic | Purple | x3 | Only by fusing | 25 % | 80 |
 | Legendary | Gold | x4 | Only by fusing | Highest rarity | |
 
-- Beetles and golems drop twice as often, mummies 1.5 times, wolves 0.7 times and bats half as often.
+- Beetles, mushroom brutes and golems drop twice as often, mummies 1.5 times, wolves 0.7 times, and bats and rats half as often.
 
 **Testing mode (temporary).** To reach the next zones quickly, for now:
 
@@ -349,11 +351,11 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 
 | Zone | Levels | Tier | Theme | Monsters | Boss |
 | --- | --- | --- | --- | --- | --- |
-| 1. Slime Forest | 1-10 | T1 | Forest with rocks | Slimes, goblin throwers and armored beetles | King Slime |
-| 2. Whispering Cave | 11-20 | T2 | Dark cave, lit by crystals and mushrooms | Bats and spiders | Spider Queen |
+| 1. Slime Forest | 1-10 | T1 | Forest with rocks | Slimes, goblin throwers and mushroom brutes | King Slime |
+| 2. Whispering Cave | 11-20 | T2 | Dark cave, lit by crystals and mushrooms | Rats, bats and spiders | Spider Queen |
 | 3. Sunken Dunes | 21-30 | T3 | Desert with cacti and ruins | Scorpions, mummies and armored beetles | Emperor Scorpion |
 | 4. Frozen Peaks | 31-40 | T4 | Snow, ice and frozen ponds | Wolves, frost shamans and ice golems | Frost Giant |
-| 5. Ember Volcano | 41-50 | T5 | Ash, burnt trees and lava pools | Imps, magma slimes and magma golems | Magma Lord |
+| 5. Ember Volcano | 41-50 | T5 | Ash, burnt trees and lava pools | Imps, fire salamanders and magma golems | Magma Lord |
 
 - To use a portal, walk into it or click on its name. The one in the city opens a window with every zone and what is missing to enter each one.
 - Each player travels on their own: some can be in the city while others hunt.
@@ -385,7 +387,7 @@ _Pending_
 
 **How many basic enemy types do you want in the prototype?**
 
-Four different enemies at first, all of them small monsters, and then those of each new zone.
+Four different enemies at first, all of them small monsters, and then those of each new zone. The bat and the armored beetle, two of the first four, now live in the cave and in the desert.
 
 | Enemy | Behavior | What it tests |
 | --- | --- | --- |
@@ -393,6 +395,7 @@ Four different enemies at first, all of them small monsters, and then those of e
 | Bat | Fast and fragile, attacks in groups | Area damage |
 | Goblin thrower | Keeps its distance and shoots | Moving and prioritizing targets |
 | Armored beetle | Tough, charges in a straight line | Positioning and dodging |
+| Mushroom brute | Tough and slow, poisons the ground around it | Keeping your distance |
 
 Current values in the prototype (the mage has 100 health and a speed of 500):
 
@@ -402,19 +405,23 @@ Current values in the prototype (the mage has 100 health and a speed of 500):
 | Bat | 20 | 380 | 5 per second on contact; moves in zigzag and appears in groups of 3 |
 | Goblin thrower | 40 | 260 | Stone that deals 10 every 2 s and can be dodged; stays between 4.5 and 7.5 m away and does not shoot through walls |
 | Armored beetle | 150 | 130 | Charge that deals 25 and pushes: warns in red for 0.8 s, charges in a straight line and rests for 1.5 s |
+| Mushroom brute | 140 | 150 | 12 on contact every 1.5 s. Every 6 s, with a player within 2.2 m, it releases spores in a 2.6 m area: they take 0.8 s to form and poison for 7 per second during 4 s. It releases them again when it dies |
 
 Monsters of the other zones, also with their values in tier 1:
 
 | Enemy | Zone | Health | Speed | Attack |
 | --- | --- | --- | --- | --- |
+| Cave rat | 2 | 25 | 360 | 4 per bite, every 1.2 s; runs around between bites. Each other rat within 4 m, up to 3, makes it bite 25 % more often; appears in packs of 4 |
 | Spider | 2 | 45 | 270 | 12 per second on contact; from up to 6 m away it crouches for 0.5 s and leaps to where the player was |
 | Scorpion | 3 | 55 | 300 | 6 on contact every 1.5 s, and venom that deals 4 per second for 3 s; appears in pairs |
 | Mummy | 3 | 130 | 150 | 20 on contact every 1.5 s |
 | Wolf | 4 | 35 | 420 | 9 on contact, and steps back for 0.8 s after each bite; appears in packs of 3 |
 | Frost shaman | 4 | 40 | 260 | Like the goblin, and its bolt slows by 40 % for 1.5 s |
 | Ice golem, magma golem | 4, 5 | 180 | 140 | Marks the ground around itself, 3 m, and hits it 1.3 s later: 25 damage |
-| Magma slime | 5 | 70 | 240 | 8 per second on contact, and burns for 4 per second during 2 s |
+| Fire salamander | 5 | 60 | 330 | 9 per second on contact, and burns for 4 per second during 2 s. It runs past the player and turns around, leaving a trail of fire that burns for 6 per second and lasts 3 s; appears in pairs |
 | Imp | 5 | 40 | 320 | Like the goblin: 8 damage, and burns for 2 s |
+
+Fire and spores on the ground hurt only players. Several together hurt the same as one, and they go on for 1 s after leaving.
 
 Each tier above the first adds 50 % to the health of every monster, bosses included, and 40 % to their damage.
 
@@ -442,11 +449,11 @@ Animals live there too: up to 3 chickens (20 health) and 2 pigs (50 health) in t
 
 Monsters belong to their hunting zone: they only appear while a player is inside. Each zone replaces the missing ones in random order, and keeps up to:
 
-- Zone 1: 4 slimes, 2 goblins and 1 beetle.
-- Zone 2: 6 bats and 4 spiders.
+- Zone 1: 4 slimes, 2 goblins and 1 mushroom brute.
+- Zone 2: 4 rats, 3 bats and 3 spiders.
 - Zone 3: 4 scorpions, 2 mummies and 1 beetle.
 - Zone 4: 6 wolves, 2 shamans and 1 golem.
-- Zone 5: 4 magma slimes, 2 imps and 1 golem.
+- Zone 5: 4 fire salamanders, 2 imps and 1 golem.
 
 They see players up to 25 m away.
 
