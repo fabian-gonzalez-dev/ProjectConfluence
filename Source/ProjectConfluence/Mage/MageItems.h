@@ -114,6 +114,7 @@ namespace MageItems
 
 	FString GetSlotName(EMageItemSlot Slot);
 	FString GetName(const FMageItem& Item);
+	FString GetName(EMageRarity Rarity);
 	FLinearColor GetColor(EMageRarity Rarity);
 
 	/** Improvement of the stat of its slot: life and mana in points, everything else as a fraction (0.1 is 10 %) */

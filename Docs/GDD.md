@@ -136,7 +136,7 @@ Interface:
 - Bottom center: the four abilities with their key, mana cost and cooldown, and the experience bar below. An ability turns gray when there is not enough mana. Next to them, the food with its key, amount and cooldown.
 - Bottom right: buttons for inventory, skills and character, with the gold above them. With the inventory open, the gold is shown next to the bag.
 - The inventory takes the whole right side of the screen and has two tabs:
-  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Resources share the bag with the pieces, and show their amount. Every space shows the tier in its corner. Hovering over a piece shows a card with its tier, level, power, stat and what is worn in its place. A piece is dragged to any space where it fits, and if there was another one they change places. A click without dragging does nothing, and Shift + right click destroys a piece of the bag.
+  - Inventory: the pieces worn at the top, placed like on a body, with the food in the bottom left corner of that section, and the bag below. Each space shows the figure of its piece on the color of its rarity. Resources share the bag with the pieces, and show their amount. Every space shows the tier in its corner. Hovering over a piece shows a card with its tier, level, power, stat and what is worn in its place. A piece is dragged to any space where it fits, and if there was another one they change places. A click without dragging does nothing, and Shift + right click destroys a piece of the bag. Below the bag, a color for each rarity chooses the worst one that the pet picks up.
   - Cosmetics: for now, only the skin of the pet.
 - The skills window has every skill with its level and values, in four groups: combat, gathering, refining and crafting. Combat abilities have no level of their own: the one shown is that of the mage.
 - The stash, the crafting station and the shop open next to the inventory, so that pieces can be dragged between them.
@@ -181,7 +181,7 @@ These are the values in tier 1. In a zone of tier N they are multiplied by 2N - 
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag, equipment, stash, secondary skills, food, gold and pets are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, class, bag, equipment, stash, secondary skills, food, gold, pets and the filter of the pet are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
@@ -313,6 +313,7 @@ Yes. A pet follows its owner, does not fight, and picks up their pieces within 1
 - Only one follows at a time. A new pet comes out right away, and the player can change it in the Cosmetics tab of the inventory. They all do the same: only their skin changes. Those not found yet are shown with how to get them.
 - Nothing can hurt it, and it stays after its owner dies.
 - It also brings the ingredients of animals. If the bag is full, it leaves the pieces on the ground.
+- The player can choose the worst rarity it picks up, below the bag. At first it brings everything. What it leaves can still be picked up by clicking, and ingredients are always brought. The filter is the same for all the pets.
 
 **How is food obtained?**
 

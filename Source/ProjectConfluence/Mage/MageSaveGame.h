@@ -48,6 +48,9 @@ public:
 	EMagePetKind Pet = EMagePetKind::LittleSlime;
 
 	UPROPERTY()
+	EMageRarity PetFilter = EMageRarity::Common;
+
+	UPROPERTY()
 	TArray<int32> Food;
 
 	UPROPERTY()

@@ -128,14 +128,15 @@ AMageLoot* AMagePet::FindLoot(const APawn* Leader) const
 {
 	AMageLoot* Closest = nullptr;
 	double ClosestDistance = PickupRange;
-	// Only the server and its owner know about the bag and the pieces. To everyone else it just follows
+	// Only the server and its owner know about the bag, the filter and the pieces. To everyone else it just follows
 	const bool bHasSpace = Master->HasSpace();
 	for (AMageLoot* Loot : TActorRange<AMageLoot>(GetWorld()))
 	{
 		// On a client only the pieces of the local player exist, and their owner may still be on its way
 		const bool bMine = HasAuthority() ? Loot->GetOwner() == Master->GetOwner() : Leader->IsLocallyControlled();
-		const bool bFits = Loot->IsFood() || bHasSpace;
-		if (bMine && bFits && FVector::Dist2D(Loot->GetActorLocation(), Leader->GetActorLocation()) < PickupRange)
+		// Ingredients have no rarity and take no room
+		const bool bWanted = Loot->IsFood() || (bHasSpace && Loot->GetItem().Rarity >= Master->GetPetFilter());
+		if (bMine && bWanted && FVector::Dist2D(Loot->GetActorLocation(), Leader->GetActorLocation()) < PickupRange)
 		{
 			if (const double Distance = FVector::Dist(Loot->GetActorLocation(), GetActorLocation()); !Closest || Distance < ClosestDistance)
 			{

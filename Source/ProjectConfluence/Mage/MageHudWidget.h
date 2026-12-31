@@ -83,6 +83,8 @@ private:
 	TSharedRef<SWidget> MakeShop();
 	/** A coin and how many the player has */
 	TSharedRef<SWidget> MakeGold();
+	/** Below the bag: a color for each rarity, to choose the worst one that the pet picks up */
+	TSharedRef<SWidget> MakePetFilter();
 	void SellItem(int32 BagIndex, const FMageItem& Item);
 	/** All the spaces of the bag or the stash, with how many are used and the button that sorts them */
 	TSharedRef<SWidget> MakeStorage(const FText& Label, EMageStorage Storage, int32 Size);

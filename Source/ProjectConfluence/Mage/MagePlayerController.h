@@ -52,6 +52,9 @@ public:
 	void ServerChoosePet(EMagePetKind Kind);
 
 	UFUNCTION(Server, Reliable)
+	void ServerSetPetFilter(EMageRarity Worst);
+
+	UFUNCTION(Server, Reliable)
 	void ServerPickUp(AMageLoot* Loot);
 
 	/** Materials are spaces of the bag. Main and Spent are what the player sees in each place, so that a late click never spends
@@ -198,7 +201,7 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
 		const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food, const TArray<EMagePetKind>& Pets, EMagePetKind Pet,
-		const TArray<FMageItem>& Stash, int32 Gold);
+		const TArray<FMageItem>& Stash, int32 Gold, EMageRarity PetFilter);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMageSaveGame> Progress;

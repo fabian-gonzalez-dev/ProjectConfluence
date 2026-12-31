@@ -30,6 +30,7 @@ void AMagePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Food, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Gold, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMagePlayerState, Pets, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AMagePlayerState, PetFilter, COND_OwnerOnly);
 }
 
 void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
@@ -62,7 +63,7 @@ void AMagePlayerState::AddExperience(int32 Amount, int32 MaxLevel)
 
 void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
 	const TArray<FMageItem>& SavedBag, const TArray<FMageItem>& SavedEquipment, const TArray<FMageTradeProgress>& SavedTrades, const TArray<int32>& SavedFood,
-	const TArray<EMagePetKind>& SavedPets, EMagePetKind SavedPet, const TArray<FMageItem>& SavedStash, int32 SavedGold)
+	const TArray<EMagePetKind>& SavedPets, EMagePetKind SavedPet, const TArray<FMageItem>& SavedStash, int32 SavedGold, EMageRarity SavedPetFilter)
 {
 	if (!HasAuthority() || bRestored)
 	{
@@ -105,6 +106,7 @@ void AMagePlayerState::Restore(int32 SavedLevel, int32 SavedExperience, EMageCla
 		}
 	}
 	ChoosePet(SavedPet);
+	SetPetFilter(SavedPetFilter);
 	// Everyone has at least the first one
 	AMagePet::Create(this);
 	ForceNetUpdate();
@@ -217,6 +219,15 @@ void AMagePlayerState::ChoosePet(EMagePetKind Kind)
 	if (HasAuthority() && HasPet(Kind))
 	{
 		Pet = Kind;
+		ForceNetUpdate();
+	}
+}
+
+void AMagePlayerState::SetPetFilter(EMageRarity Worst)
+{
+	if (HasAuthority() && Worst < EMageRarity::Count)
+	{
+		PetFilter = Worst;
 		ForceNetUpdate();
 	}
 }

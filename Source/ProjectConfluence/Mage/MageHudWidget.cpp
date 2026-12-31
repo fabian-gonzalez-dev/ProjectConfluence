@@ -688,7 +688,9 @@ TSharedRef<SWidget> SMageHud::MakeInventory()
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight()[ MakeEquipment() ]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 20.0f, 0.0f, 0.0f)
-		[ MakeStorage(LOCTEXT("Bag", "Bag"), EMageStorage::Bag, MageItems::BagSize) ];
+		[ MakeStorage(LOCTEXT("Bag", "Bag"), EMageStorage::Bag, MageItems::BagSize) ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 10.0f, 0.0f, 0.0f)
+		[ SNew(SBox).WidthOverride(584.0f)[ MakePetFilter() ] ];
 }
 
 TSharedRef<SWidget> SMageHud::MakeStorage(const FText& Label, EMageStorage Storage, int32 Size)
@@ -1113,6 +1115,60 @@ TSharedRef<SWidget> SMageHud::MakeGold()
 		[ SNew(SBox).WidthOverride(22.0f).HeightOverride(22.0f)[ SNew(SMageIcon).Image(GetIcon(TEXT("Gold"))) ] ]
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text_Lambda([this] { return FText::AsNumber(GetState() ? GetState()->GetGold() : 0); }) ];
+}
+
+TSharedRef<SWidget> SMageHud::MakePetFilter()
+{
+	const auto GetFilter = [this] { return GetState() ? GetState()->GetPetFilter() : EMageRarity::Common; };
+	const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+		[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text(LOCTEXT("PetFilter", "Pet picks up")) ];
+	for (int32 Index = 0; Index < static_cast<int32>(EMageRarity::Count); ++Index)
+	{
+		const EMageRarity Rarity = static_cast<EMageRarity>(Index);
+		Row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
+		[
+			SNew(SBox).WidthOverride(34.0f).HeightOverride(34.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[
+					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).ContentPadding(FMargin(9.0f)).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
+					.OnClicked_Lambda([this, Rarity]
+					{
+						if (GetController())
+						{
+							GetController()->ServerSetPetFilter(Rarity);
+						}
+						return FReply::Handled();
+					})
+					[
+						// The ones it leaves on the ground are dimmed
+						SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush"))
+						.ColorAndOpacity_Lambda([GetFilter, Rarity] { return MageItems::GetColor(Rarity).CopyWithNewOpacity(Rarity >= GetFilter() ? 1.0f : 0.15f); })
+					]
+				]
+				+ SOverlay::Slot()
+				[
+					SNew(SImage).Image(&ActiveFrame)
+					.Visibility_Lambda([GetFilter, Rarity] { return GetFilter() == Rarity ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				]
+			]
+		];
+	}
+	Row->AddSlot().FillWidth(1.0f).HAlign(HAlign_Right).VAlign(VAlign_Center)
+	[
+		SNew(STextBlock).Font(Font(13)).ColorAndOpacity_Lambda([GetFilter] { return MageItems::GetColor(GetFilter()); })
+		.Text_Lambda([GetFilter]
+		{
+			const EMageRarity Filter = GetFilter();
+			const FText Name = FText::FromString(MageItems::GetName(Filter));
+			return Filter == EMageRarity::Common ? LOCTEXT("PetFilterAll", "Everything")
+				: Filter == EMageRarity::Legendary ? FText::Format(LOCTEXT("PetFilterBest", "Only {0}"), Name)
+				: FText::Format(LOCTEXT("PetFilterBetter", "{0} or better"), Name);
+		})
+	];
+	return Row;
 }
 
 TSharedRef<SWidget> SMageHud::MakeShop()

@@ -133,12 +133,12 @@ void AMagePlayerController::LoadProgress()
 		Progress->Pet = EMagePetKind::KingSlime;
 	}
 	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades, Progress->Food,
-		Progress->Pets, Progress->Pet, Progress->Stash, Progress->Gold);
+		Progress->Pets, Progress->Pet, Progress->Stash, Progress->Gold, Progress->PetFilter);
 }
 
 void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
 	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food,
-	const TArray<EMagePetKind>& Pets, EMagePetKind Pet, const TArray<FMageItem>& Stash, int32 Gold)
+	const TArray<EMagePetKind>& Pets, EMagePetKind Pet, const TArray<FMageItem>& Stash, int32 Gold, EMageRarity PetFilter)
 {
 	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!State || State->IsRestored())
@@ -146,7 +146,7 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet, Stash, Gold);
+	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet, Stash, Gold, PetFilter);
 	MageClass = State->GetMageClass();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
@@ -161,7 +161,8 @@ void AMagePlayerController::SaveProgress()
 	if (!Progress || !State || !State->IsRestored()
 		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
 			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Stash == State->GetStash() && Progress->Trades == State->GetTrades()
-			&& Progress->Pets == State->GetPets() && Progress->Pet == State->GetPet() && Progress->Food == State->GetFood() && Progress->Gold == State->GetGold()))
+			&& Progress->Pets == State->GetPets() && Progress->Pet == State->GetPet() && Progress->Food == State->GetFood() && Progress->Gold == State->GetGold()
+			&& Progress->PetFilter == State->GetPetFilter()))
 	{
 		return;
 	}
@@ -177,6 +178,7 @@ void AMagePlayerController::SaveProgress()
 	Progress->Pet = State->GetPet();
 	Progress->Food = State->GetFood();
 	Progress->Gold = State->GetGold();
+	Progress->PetFilter = State->GetPetFilter();
 	UGameplayStatics::SaveGameToSlot(Progress, GetSaveSlot(), 0);
 }
 
@@ -241,6 +243,14 @@ void AMagePlayerController::ServerChoosePet_Implementation(EMagePetKind Kind)
 	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
 	{
 		State->ChoosePet(Kind);
+	}
+}
+
+void AMagePlayerController::ServerSetPetFilter_Implementation(EMageRarity Worst)
+{
+	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
+	{
+		State->SetPetFilter(Worst);
 	}
 }
 

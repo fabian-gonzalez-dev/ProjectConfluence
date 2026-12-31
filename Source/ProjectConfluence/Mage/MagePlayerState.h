@@ -35,7 +35,7 @@ public:
 	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
 		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {}, const TArray<int32>& SavedFood = {},
 		const TArray<EMagePetKind>& SavedPets = {}, EMagePetKind SavedPet = EMagePetKind::LittleSlime, const TArray<FMageItem>& SavedStash = {},
-		int32 SavedGold = 0);
+		int32 SavedGold = 0, EMageRarity SavedPetFilter = EMageRarity::Common);
 
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
@@ -122,6 +122,9 @@ public:
 	/** The one that is following them */
 	EMagePetKind GetPet() const { return Pet; }
 
+	/** The worst rarity that the pet picks up. The same for all of them. Only its owner knows it */
+	EMageRarity GetPetFilter() const { return PetFilter; }
+
 	bool HasSpace() const { return Bag.ContainsByPredicate([](const FMageItem& Item) { return Item.IsEmpty(); }); }
 
 	// Server only
@@ -139,6 +142,7 @@ public:
 	void UnlockPet(EMagePetKind Kind);
 	/** Only among those they have */
 	void ChoosePet(EMagePetKind Kind);
+	void SetPetFilter(EMageRarity Worst);
 
 	/** Materials are spaces of the bag. Roll goes from 0 to 1. Returns whether it worked, or nothing if it could not be tried.
 	 *  The main piece is never lost */
@@ -185,6 +189,9 @@ private:
 
 	UPROPERTY(Replicated)
 	int32 Gold = 0;
+
+	UPROPERTY(Replicated)
+	EMageRarity PetFilter = EMageRarity::Common;
 
 	UPROPERTY(Replicated)
 	TArray<FMageTradeProgress> Trades;

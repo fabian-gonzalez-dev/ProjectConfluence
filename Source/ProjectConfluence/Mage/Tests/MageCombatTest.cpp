@@ -1124,8 +1124,29 @@ bool FMageKingTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Follows through portals"), FVector::Dist2D(Pet->GetActorLocation(), Mage->GetActorLocation()) < 200.0);
 	FMageItem Item;
 	Item.Level = 1;
+
+	// It only brings what its owner wants, besides the food
+	TestTrue(TEXT("Everything, at first"), State->GetPetFilter() == EMageRarity::Common);
+	Player->ServerSetPetFilter_Implementation(EMageRarity::Rare);
+	Player->ServerSetPetFilter_Implementation(EMageRarity::Count);
+	TestTrue(TEXT("Not a rarity that does not exist"), State->GetPetFilter() == EMageRarity::Rare);
+	const FVector Near = Mage->GetActorLocation() + FVector(300.0f, 0.0f, -90.0f);
+	const auto DropOf = [&](EMageRarity Rarity) { FMageItem Piece = Item; Piece.Rarity = Rarity; return TWeakObjectPtr<AMageLoot>(AMageLoot::Drop(Player, Piece, Near)); };
+	const TWeakObjectPtr<AMageLoot> Worse = DropOf(EMageRarity::Uncommon);
+	const TWeakObjectPtr<AMageLoot> Same = DropOf(EMageRarity::Rare);
+	const TWeakObjectPtr<AMageLoot> Better = DropOf(EMageRarity::Epic);
+	const TWeakObjectPtr<AMageLoot> Meat = AMageLoot::Drop(Player, EMageFood::RawMeat, Near);
+	Test.Advance(3.0f);
+	TestTrue(TEXT("Leaves the worse one"), Worse.IsValid());
+	TestFalse(TEXT("Brings the one of that rarity"), Same.IsValid());
+	TestFalse(TEXT("And the better one"), Better.IsValid());
+	TestFalse(TEXT("And the food"), Meat.IsValid());
+	State->SetPetFilter(EMageRarity::Common);
+	Test.Advance(3.0f);
+	TestFalse(TEXT("Until they want it"), Worse.IsValid());
+
 	while (State->AddItem(Item)) {}
-	AMageLoot::Drop(Player, Item, Mage->GetActorLocation() + FVector(300.0f, 0.0f, -90.0f));
+	AMageLoot::Drop(Player, Item, Near);
 	Test.Advance(2.0f);
 	TestEqual(TEXT("Leaves it if the bag is full"), Test.Count<AMageLoot>(), 2);
 	State->Destroy();
@@ -1467,9 +1488,14 @@ bool FMageStatsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Only once"), Saved->GetMageLevel(), 1);
 
 	AMagePlayerState* Owner = Test.World->SpawnActor<AMagePlayerState>();
-	Owner->Restore(1, 0, EMageClass::Fire, {}, {}, {}, {}, { EMagePetKind::KingSlime, EMagePetKind::KingSlime, static_cast<EMagePetKind>(200) }, EMagePetKind::KingSlime);
+	Owner->Restore(1, 0, EMageClass::Fire, {}, {}, {}, {}, { EMagePetKind::KingSlime, EMagePetKind::KingSlime, static_cast<EMagePetKind>(200) }, EMagePetKind::KingSlime,
+		{}, 0, EMageRarity::Epic);
 	TestEqual(TEXT("Pets corrected"), Owner->GetPets().Num(), 2);
 	TestTrue(TEXT("Same pet as before"), Owner->GetPet() == EMagePetKind::KingSlime);
+	TestTrue(TEXT("And the same filter"), Owner->GetPetFilter() == EMageRarity::Epic);
+	AMagePlayerState* Strange = Test.World->SpawnActor<AMagePlayerState>();
+	Strange->Restore(1, 0, EMageClass::Fire, {}, {}, {}, {}, {}, EMagePetKind::LittleSlime, {}, 0, static_cast<EMageRarity>(200));
+	TestTrue(TEXT("Filter corrected"), Strange->GetPetFilter() == EMageRarity::Common);
 	return true;
 }
 

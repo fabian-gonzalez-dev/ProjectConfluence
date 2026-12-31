@@ -91,6 +91,11 @@ FString MageItems::GetName(const FMageItem& Item)
 	return FString::Printf(TEXT("%s %s"), Rarities[static_cast<int32>(Item.Rarity)].Name, *GetSlotName(Item.Slot));
 }
 
+FString MageItems::GetName(EMageRarity Rarity)
+{
+	return Rarities[static_cast<int32>(Rarity)].Name;
+}
+
 FLinearColor MageItems::GetColor(EMageRarity Rarity)
 {
 	return Rarities[static_cast<int32>(Rarity)].Color;
