@@ -26,12 +26,17 @@ protected:
 
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Server only */
 	virtual void HitEnemy(AMageCharacterBase* Caster, AMageCharacterBase* Enemy);
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	FLinearColor Color = FLinearColor(1.0f, 0.2f, 0.0f);
+
+	/** Left where it hits. Only its looks: each machine creates its own */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	TSubclassOf<AActor> Remains;
 
 	UFUNCTION()
 	void OnOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,

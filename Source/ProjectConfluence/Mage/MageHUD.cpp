@@ -344,7 +344,7 @@ void AMageHUD::DrawHUD()
 		return;
 	}
 
-	DrawText(TEXT("Testing: keys 1 to 4 change to fire, water, earth or wind"), FLinearColor(0.8f, 0.8f, 0.8f), 20.0f, 16.0f);
+	DrawText(TEXT("Testing: keys 1 to 4 start over with fire, water, earth or wind"), FLinearColor(0.8f, 0.8f, 0.8f), 20.0f, 16.0f);
 	if (MageItems::IsEasyLoot())
 	{
 		DrawText(TEXT("Testing: better loot, and fusions never fail (Mage.EasyLoot 0 in the console to turn it off)"), FLinearColor(0.8f, 0.8f, 0.8f), 20.0f, 34.0f);
@@ -359,7 +359,6 @@ void AMageHUD::DrawHUD()
 	DrawBoss(Player);
 	DrawNotices();
 	DrawLevelUp(Player);
-	DrawAltar(Player);
 	DrawNames(Player);
 	DrawGathering(Player);
 	CloseFarStation(Player);
@@ -531,6 +530,10 @@ void AMageHUD::CloseFarStation(const AMageCharacter* Player)
 			}
 		}
 	}
+	if (Panel == EMagePanel::Altar && AMageAltar::FindNear(Player))
+	{
+		return;
+	}
 	const EMagePanel Opened = IsCrafting() ? EMagePanel::Upgrade : Panel;
 	for (const AMageStation* Station : TActorRange<AMageStation>(GetWorld()))
 	{
@@ -560,48 +563,6 @@ void AMageHUD::DrawLevelUp(const AMageCharacter* Player)
 	if (Now - LevelUpTime < 2.5)
 	{
 		DrawCentered(FString::Printf(TEXT("Level %d!"), LastLevel), FLinearColor::Yellow, 0.25f, 2.0f);
-	}
-}
-
-void AMageHUD::DrawAltar(const AMageCharacter* Player)
-{
-	const AMageAltar* Altar = AMageAltar::FindNear(Player);
-	if (!Altar)
-	{
-		return;
-	}
-
-	float Y = 0.14f;
-	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), Canvas->ClipX * 0.5f - 240.0f, Canvas->ClipY * (Y - 0.02f), 480.0f, Canvas->ClipY * 0.22f);
-	DrawCentered(TEXT("Combine your elements"), FLinearColor(0.85f, 0.75f, 0.5f), Y, 1.5f);
-	if (Player->GetMageClass() >= EMageClass::Ice)
-	{
-		DrawCentered(TEXT("Your elements are already combined"), FLinearColor::White, Y + 0.05f, 1.2f);
-		return;
-	}
-
-	for (const FMageCombination& Combination : MageClasses::GetCombinations())
-	{
-		if (!Combination.Includes(Player->GetMageClass()))
-		{
-			continue;
-		}
-
-		const FString Text = FString::Printf(TEXT("%s + %s = %s"), *MageClasses::GetInfo(Combination.First).Name,
-			*MageClasses::GetInfo(Combination.Second).Name, *Combination.Name);
-		Y += 0.045f;
-		if (!Combination.IsAvailable())
-		{
-			DrawCentered(Text + TEXT("   (coming soon)"), FLinearColor(0.7f, 0.7f, 0.7f), Y, 1.2f);
-		}
-		else if (Player->GetMageLevel() < Altar->RequiredLevel)
-		{
-			DrawCentered(FString::Printf(TEXT("%s   (level %d needed)"), *Text, Altar->RequiredLevel), FLinearColor(1.0f, 0.5f, 0.3f), Y, 1.2f);
-		}
-		else
-		{
-			DrawCentered(Text + TEXT("   -   click on the name of the altar"), FLinearColor::Yellow, Y, 1.2f);
-		}
 	}
 }
 

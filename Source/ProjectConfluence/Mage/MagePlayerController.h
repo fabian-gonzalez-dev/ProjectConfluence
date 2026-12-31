@@ -145,15 +145,15 @@ public:
 	UFUNCTION(Exec)
 	void ClickName();
 
-	/** What a click on its name does: picks up a piece, opens the window of a station, uses the altar or a portal, or starts gathering.
+	/** What a click on its name does: picks up a piece, opens the window of a station or the altar, uses a portal, or starts gathering.
 	 *  If it is too far away, the mage walks there first, except for a piece */
 	void Interact(AActor* Actor);
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
-	/** Server only. Chosen class, kept here so that it survives a respawn */
-	EMageClass MageClass = EMageClass::Fire;
+	/** Server only. Elements and abilities, kept here so that they survive a respawn */
+	FMageBuild Build;
 
 protected:
 
@@ -199,7 +199,7 @@ private:
 
 	/** The progress travels with each player, so the server trusts what they bring */
 	UFUNCTION(Server, Reliable)
-	void ServerRestoreProgress(int32 Level, int32 Experience, EMageClass SavedClass, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
+	void ServerRestoreProgress(int32 Level, int32 Experience, const FMageBuild& SavedBuild, const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment,
 		const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food, const TArray<EMagePetKind>& Pets, EMagePetKind Pet,
 		const TArray<FMageItem>& Stash, int32 Gold, EMageRarity PetFilter);
 

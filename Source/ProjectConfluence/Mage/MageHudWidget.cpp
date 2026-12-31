@@ -1,7 +1,9 @@
 #include "MageHudWidget.h"
 #include "AbilitySystemComponent.h"
+#include "Algo/Find.h"
 #include "EngineUtils.h"
 #include "Input/DragAndDrop.h"
+#include "MageAltar.h"
 #include "MageAttributeSet.h"
 #include "MageCharacter.h"
 #include "MageHUD.h"
@@ -280,6 +282,10 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 	{
 		LoadIcon(MageResources::GetName(static_cast<EMageResource>(Index)));
 	}
+	for (int32 Index = 0; Index < static_cast<int32>(EMageClass::Count); ++Index)
+	{
+		LoadIcon(GetElementIcon(static_cast<EMageClass>(Index)));
+	}
 	LoadIcon(TEXT("Gold"));
 	LoadIcon(TEXT("Backdrop"), FVector2f(596.0f, 472.0f));
 	LoadIcon(TEXT("FusionBackdrop"), FVector2f(440.0f, 480.0f));
@@ -358,6 +364,9 @@ void SMageHud::Construct(const FArguments& Args, AMageHUD* InHUD)
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 0.0f, 110.0f)
 		[ MakePanel(LOCTEXT("Travel", "Where do you want to hunt?"), EMagePanel::Travel, MakeTravel(), TravelWidth) ]
 
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 0.0f, 110.0f)
+		[ MakePanel(LOCTEXT("Altar", "Altar of the Elements"), EMagePanel::Altar, MakeAltar(), AltarWidth) ]
+
 		// Next to the bag, and above the abilities
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0.0f, 0.0f, WindowWidth + PanelGap, 110.0f)
 		[
@@ -427,7 +436,7 @@ TSharedRef<SWidget> SMageHud::MakeSlot(EMageAbilitySlot Slot)
 					.Color_Lambda([this, Slot]
 					{
 						float Remaining;
-						const FLinearColor Color = GetClass().Color;
+						const FLinearColor Color = MageClasses::GetInfo(GetBuild().GetSource(Slot)).Color;
 						// Dark while it recharges, gray without enough mana
 						return GetReadiness(Slot, Remaining) < 1.0f ? FLinearColor(Color.R * 0.25f, Color.G * 0.25f, Color.B * 0.25f)
 							: CanPay(Slot) ? Color : FLinearColor(0.06f, 0.06f, 0.08f);
@@ -450,14 +459,14 @@ TSharedRef<SWidget> SMageHud::MakeSlot(EMageAbilitySlot Slot)
 				[
 					SNew(STextBlock).Font(Font(11))
 					.ColorAndOpacity_Lambda([this, Slot] { return CanPay(Slot) ? FLinearColor(0.35f, 0.65f, 1.0f) : FLinearColor(1.0f, 0.15f, 0.1f); })
-					.Text_Lambda([this, Index] { return FText::AsNumber(FMath::RoundToInt(GetClass().Slots[Index].Ability.GetDefaultObject()->GetManaCost())); })
+					.Text_Lambda([this, Slot] { return FText::AsNumber(FMath::RoundToInt(GetSlotInfo(Slot).Ability.GetDefaultObject()->GetManaCost())); })
 				]
 			]
 		]
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 3.0f, 0.0f, 0.0f)
 		[
 			SNew(STextBlock).Font(Font(12))
-			.Text_Lambda([this, Index] { return FText::FromString(GetClass().Slots[Index].Name); })
+			.Text_Lambda([this, Slot] { return FText::FromString(GetSlotInfo(Slot).Name); })
 		]
 	];
 }
@@ -941,6 +950,7 @@ void SMageHud::Tick(const FGeometry& Geometry, const double Now, const float Del
 {
 	SCompoundWidget::Tick(Geometry, Now, DeltaSeconds);
 
+	UpdateAltar(DeltaSeconds);
 	Details = FDetails();
 	if (const TSharedPtr<FMageItemDrag> Dragged = Drag.Pin())
 	{
@@ -1096,6 +1106,11 @@ FString SMageHud::GetIconName(const FMageItem& Item)
 FString SMageHud::GetFoodIcon(EMageFood Kind)
 {
 	return MageFood::GetName(Kind).Replace(TEXT(" "), TEXT(""));
+}
+
+FString SMageHud::GetElementIcon(EMageClass Class)
+{
+	return TEXT("Element") + MageClasses::GetInfo(Class).Name;
 }
 
 FString SMageHud::GetPetIcon(EMagePetKind Kind)
@@ -1758,6 +1773,624 @@ TSharedRef<SWidget> SMageHud::MakeZone(int32 Tier)
 	];
 }
 
+namespace
+{
+	/** The altar is drawn as a triangle: its corners are the elements, its sides the pairs and its center the triple */
+	constexpr int32 AltarCenter = 6;
+	constexpr int32 AltarNodeCount = 7;
+	const FVector2f AltarPlaces[AltarNodeCount] = { { 330.0f, 40.0f }, { 90.0f, 296.0f }, { 570.0f, 296.0f }, { 210.0f, 168.0f }, { 450.0f, 168.0f }, { 330.0f, 296.0f }, { 330.0f, 168.0f } };
+	/** The corners of each side */
+	const FIntPoint AltarSides[] = { { 0, 1 }, { 0, 2 }, { 1, 2 } };
+	constexpr float AltarNodeSize = 68.0f;
+	/** Seconds that the button has to be held to add an element */
+	constexpr float AltarHold = 1.0f;
+
+	/** A line between two points of its area. It lights up from the first one */
+	class SMageLink : public SLeafWidget
+	{
+	public:
+
+		SLATE_BEGIN_ARGS(SMageLink) : _Color(FLinearColor::White), _Fraction(0.0f) {}
+			SLATE_ARGUMENT(FVector2f, From)
+			SLATE_ARGUMENT(FVector2f, To)
+			SLATE_ATTRIBUTE(FLinearColor, Color)
+			SLATE_ATTRIBUTE(float, Fraction)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			From = Args._From;
+			To = Args._To;
+			Color = Args._Color;
+			Fraction = Args._Fraction;
+		}
+
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+		virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geometry, const FSlateRect& CullingRect,
+			FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle& Style, bool bEnabled) const override
+		{
+			const auto Draw = [&](int32 At, const FVector2f& End, const FLinearColor& Shown)
+			{
+				FSlateDrawElement::MakeLines(Elements, At, Geometry.ToPaintGeometry(), TArray<FVector2f>{ From, End }, ESlateDrawEffect::None, Shown, true, 6.0f);
+			};
+			Draw(Layer, To, FLinearColor(0.05f, 0.045f, 0.03f));
+			if (const float Lit = FMath::Clamp(Fraction.Get(), 0.0f, 1.0f); Lit > 0.0f)
+			{
+				Draw(Layer + 1, FMath::Lerp(From, To, Lit), Color.Get());
+			}
+			return Layer + 1;
+		}
+
+	private:
+
+		FVector2f From = FVector2f::ZeroVector;
+		FVector2f To = FVector2f::ZeroVector;
+		TAttribute<FLinearColor> Color;
+		TAttribute<float> Fraction;
+	};
+}
+
+FMageBuild SMageHud::GetShownBuild() const
+{
+	FMageBuild Build = GetBuild();
+	if (IsAddingElement() && NewElement != EMageClass::Count)
+	{
+		// Without the pair of the third one while it is not chosen
+		Build.Elements.Add(NewElement);
+		Build.Joined = NewJoined;
+	}
+	else if (Build.Elements.IsValidIndex(ChangingCorner))
+	{
+		Build.Change(Build.Elements[ChangingCorner], NewElement);
+	}
+	return Build;
+}
+
+SMageHud::FAltarNode SMageHud::GetAltarNode(int32 Index) const
+{
+	const FMageBuild Build = GetShownBuild();
+	const int32 Owned = GetBuild().Elements.Num();
+	const auto GetColor = [&Build](int32 Corner) { return MageClasses::GetInfo(Build.Elements[Corner]).Color; };
+	FAltarNode Node;
+	if (Index < FMageBuild::MaxElements)
+	{
+		if (Build.Elements.IsValidIndex(Index))
+		{
+			Node.Class = Build.Elements[Index];
+			Node.Name = MageClasses::GetInfo(Node.Class).Name;
+			Node.Color = GetColor(Index);
+			Node.State = Index < Owned ? EAltarNode::Owned : EAltarNode::New;
+		}
+		else
+		{
+			Node.State = CanAddElement(Index) ? EAltarNode::Free : EAltarNode::NeedsLevel;
+		}
+	}
+	else if (Index < AltarCenter)
+	{
+		const FIntPoint Side = AltarSides[Index - FMageBuild::MaxElements];
+		const FMagePair* Pair = Build.Elements.IsValidIndex(Side.Y) ? MageClasses::FindPair(Build.Elements[Side.X], Build.Elements[Side.Y]) : nullptr;
+		if (Pair)
+		{
+			const bool bNew = Side.Y >= Owned;
+			Node.Class = Pair->Result;
+			Node.Name = Pair->Name;
+			Node.Color = Node.Class != EMageClass::Count ? MageClasses::GetInfo(Node.Class).Color : FMath::Lerp(GetColor(Side.X), GetColor(Side.Y), 0.5f);
+			Node.State = Side.Y < 2 || Build.Joined == Build.Elements[Side.X] ? (bNew ? EAltarNode::New : EAltarNode::Owned)
+				: bNew ? EAltarNode::Choice : EAltarNode::Closed;
+		}
+	}
+	else if (const FMageTriple* Triple = Build.GetTriple())
+	{
+		Node.Class = Triple->Result;
+		Node.Name = Triple->Name;
+		Node.Color = Node.Class != EMageClass::Count ? MageClasses::GetInfo(Node.Class).Color : (GetColor(0) + GetColor(1) + GetColor(2)) / 3.0f;
+		Node.State = Owned < FMageBuild::MaxElements ? EAltarNode::New : EAltarNode::Owned;
+	}
+	return Node;
+}
+
+const AMageAltar& SMageHud::GetAltar() const
+{
+	const AMageAltar* Altar = GetPlayer() ? AMageAltar::FindNear(GetPlayer()) : nullptr;
+	return Altar ? *Altar : *GetDefault<AMageAltar>();
+}
+
+int32 SMageHud::GetElementLevel(int32 Elements) const
+{
+	return GetAltar().GetRequiredLevel(Elements);
+}
+
+int32 SMageHud::GetChangePrice() const
+{
+	return GetAltar().GetChangePrice(GetState() ? GetState()->GetMageLevel() : 1);
+}
+
+bool SMageHud::CanConfirmElement() const
+{
+	const FMageBuild Build = GetBuild();
+	if (IsAddingElement())
+	{
+		return Build.CanAdd(NewElement, NewJoined);
+	}
+	return Build.Elements.IsValidIndex(ChangingCorner) && Build.CanChange(Build.Elements[ChangingCorner], NewElement)
+		&& GetState() && GetState()->GetGold() >= GetChangePrice();
+}
+
+void SMageHud::ConfirmElement()
+{
+	AMageCharacter* Player = const_cast<AMageCharacter*>(GetPlayer());
+	if (IsAddingElement())
+	{
+		// It goes on until the server adds it
+		Player->ServerAddElement(NewElement, NewJoined);
+	}
+	else
+	{
+		Player->ServerChangeElement(GetBuild().Elements[ChangingCorner], NewElement);
+		StopChoosingElement();
+	}
+}
+
+bool SMageHud::CanAddElement(int32 Corner) const
+{
+	return GetState() && Corner == GetBuild().Elements.Num() && GetState()->GetMageLevel() >= GetElementLevel(Corner);
+}
+
+void SMageHud::StopChoosingElement()
+{
+	AddingCorner = INDEX_NONE;
+	ChangingCorner = INDEX_NONE;
+	NewElement = EMageClass::Count;
+	NewJoined = EMageClass::Count;
+	HoldTime = 0.0f;
+}
+
+void SMageHud::UpdateAltar(float DeltaSeconds)
+{
+	const FMageBuild Build = GetBuild();
+	// Also when the server has just added it
+	if (IsChoosingElement() && (!HUD.IsValid() || HUD->GetPanel() != EMagePanel::Altar
+		|| (IsAddingElement() ? AddingCorner != Build.Elements.Num() : !Build.Elements.IsValidIndex(ChangingCorner))))
+	{
+		StopChoosingElement();
+	}
+
+	const bool bHeld = HoldButton->IsPressed() && HoldButton->IsHovered();
+	bHoldSpent = bHoldSpent && HoldButton->IsPressed();
+	if (!bHeld || bHoldSpent || !CanConfirmElement())
+	{
+		HoldTime = FMath::Max(HoldTime - DeltaSeconds * 3.0f, 0.0f);
+		return;
+	}
+
+	HoldTime += DeltaSeconds;
+	if (HoldTime >= AltarHold)
+	{
+		HoldTime = AltarHold;
+		bHoldSpent = true;
+		ConfirmElement();
+	}
+}
+
+void SMageHud::OnAltarNodePressed(int32 Index)
+{
+	const FAltarNode Node = GetAltarNode(Index);
+	if (Node.State == EAltarNode::Free)
+	{
+		StopChoosingElement();
+		AddingCorner = Index;
+	}
+	else if (Node.State == EAltarNode::Choice)
+	{
+		NewJoined = GetBuild().Elements[AltarSides[Index - FMageBuild::MaxElements].X];
+		HoldTime = 0.0f;
+	}
+	else if (Node.State == EAltarNode::Owned && Node.Class != EMageClass::Count && !IsChoosingElement() && GetPlayer())
+	{
+		const_cast<AMageCharacter*>(GetPlayer())->ServerChooseAbility(AltarSlot, Node.Class);
+	}
+}
+
+FText SMageHud::DescribeAltarNode(int32 Index) const
+{
+	const FAltarNode Node = GetAltarNode(Index);
+	switch (Node.State)
+	{
+	case EAltarNode::Free:
+		return IsChoosingElement() ? FText::GetEmpty() : LOCTEXT("AddElement", "Add element");
+	case EAltarNode::NeedsLevel:
+		return FText::Format(LOCTEXT("ElementLevel", "Level {0}"), GetElementLevel(Index));
+	case EAltarNode::Choice:
+		return NewJoined == EMageClass::Count ? LOCTEXT("ChooseSide", "Choose") : LOCTEXT("ChangeSide", "Choose instead");
+	case EAltarNode::Closed:
+		return LOCTEXT("ClosedSide", "Closed");
+	default:
+		return Node.Class == EMageClass::Count ? LOCTEXT("ComingSoon", "Coming soon")
+			: FText::FromString(MageClasses::GetInfo(Node.Class).Slots[static_cast<int32>(AltarSlot)].Name);
+	}
+}
+
+TSharedRef<SWidget> SMageHud::MakeAltarNode(int32 Index)
+{
+	const auto IsChosen = [this, Index]
+	{
+		const FAltarNode Node = GetAltarNode(Index);
+		return Node.State == EAltarNode::Owned && Node.Class != EMageClass::Count && !IsChoosingElement() && GetBuild().GetSource(AltarSlot) == Node.Class;
+	};
+	const TSharedRef<SWidget> Face = SNew(SBox).WidthOverride(AltarNodeSize).HeightOverride(AltarNodeSize)
+	[
+		SNew(SBorder).BorderImage(&AltarBack).Padding(0.0f)
+		.OnMouseButtonDown_Lambda([this, Index](const FGeometry&, const FPointerEvent& Event)
+		{
+			if (Event.GetEffectingButton() == EKeys::LeftMouseButton)
+			{
+				OnAltarNodePressed(Index);
+			}
+			return FReply::Handled();
+		})
+		.OnMouseDoubleClick_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot().Padding(3.0f)
+			[
+				SNew(SImage).Image(&AltarFill)
+				.ColorAndOpacity_Lambda([this, Index]
+				{
+					const FAltarNode Node = GetAltarNode(Index);
+					const float Light = Node.State == EAltarNode::Closed ? 0.04f : Node.State == EAltarNode::Choice ? 0.25f
+						: Node.Class == EMageClass::Count ? 0.3f : 0.45f;
+					return FLinearColor(Node.Color.R * Light, Node.Color.G * Light, Node.Color.B * Light);
+				})
+			]
+			+ SOverlay::Slot().Padding(12.0f)
+			[
+				SNew(SMageIcon)
+				.Image_Lambda([this, Index] { const EMageClass Class = GetAltarNode(Index).Class; return Class == EMageClass::Count ? nullptr : GetIcon(GetElementIcon(Class)); })
+			]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock).Font(Font(24)).ColorAndOpacity(PaleGold)
+				.Text_Lambda([this, Index]
+				{
+					const FAltarNode Node = GetAltarNode(Index);
+					return Node.State == EAltarNode::Free ? INVTEXT("+") : Node.State != EAltarNode::NeedsLevel && Node.Class == EMageClass::Count ? INVTEXT("?") : FText::GetEmpty();
+				})
+			]
+			+ SOverlay::Slot()
+			[
+				// One for each color, because the tint of an image does not reach its outline
+				SNew(SImage).Visibility(EVisibility::HitTestInvisible)
+				.Image_Lambda([this, Index, IsChosen]
+				{
+					const EAltarNode State = GetAltarNode(Index).State;
+					const bool bCallsForClick = State == EAltarNode::Choice || Index == ChangingCorner || (State == EAltarNode::Free && !IsChoosingElement());
+					return IsChosen() ? &AltarChosenRing : AltarNodes[Index]->IsHovered() ? &AltarHoverRing : bCallsForClick ? &AltarCallRing : &AltarRing;
+				})
+			]
+		]
+	];
+	AltarNodes[Index] = Face;
+
+	return SNew(SVerticalBox)
+		.Visibility_Lambda([this, Index] { return GetAltarNode(Index).State == EAltarNode::Hidden ? EVisibility::Hidden : EVisibility::SelfHitTestInvisible; })
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Face ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 0.0f)
+		[
+			// On a dark background, because the lines pass behind
+			SNew(SBorder).BorderImage(&AltarLabel).Padding(5.0f, 1.0f)
+			.Visibility_Lambda([this, Index] { return GetAltarNode(Index).Name.IsEmpty() && DescribeAltarNode(Index).IsEmpty() ? EVisibility::Hidden : EVisibility::HitTestInvisible; })
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(13))
+					.Visibility_Lambda([this, Index] { return GetAltarNode(Index).Name.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+					.ColorAndOpacity_Lambda([this, Index] { return GetAltarNode(Index).State == EAltarNode::Closed ? FLinearColor(0.4f, 0.4f, 0.42f) : FLinearColor::White; })
+					.Text_Lambda([this, Index] { return FText::FromString(GetAltarNode(Index).Name); })
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+				[
+					SNew(STextBlock).Font(Font(11, false))
+					.ColorAndOpacity_Lambda([IsChosen] { return IsChosen() ? FLinearColor(1.0f, 0.8f, 0.1f) : FLinearColor(0.7f, 0.7f, 0.75f); })
+					.Text_Lambda([this, Index] { return DescribeAltarNode(Index); })
+				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeAltar()
+{
+	constexpr float NodeWidth = 150.0f;
+	const TSharedRef<SOverlay> Triangle = SNew(SOverlay);
+	const auto GetProgress = [this](int32 Node)
+	{
+		const EAltarNode State = GetAltarNode(Node).State;
+		return State == EAltarNode::Owned ? 1.0f : State == EAltarNode::New ? HoldTime / AltarHold : 0.0f;
+	};
+	for (int32 Side = 0; Side < UE_ARRAY_COUNT(AltarSides); ++Side)
+	{
+		// While an element is added, the color of both corners flows to the middle, and from there to the center
+		const int32 Node = FMageBuild::MaxElements + Side;
+		for (const int32 Corner : { AltarSides[Side].X, AltarSides[Side].Y })
+		{
+			Triangle->AddSlot()
+			[
+				SNew(SMageLink).From(AltarPlaces[Corner]).To(AltarPlaces[Node]).Visibility(EVisibility::HitTestInvisible)
+				.Color_Lambda([this, Corner] { return GetAltarNode(Corner).Color; })
+				.Fraction_Lambda([GetProgress, Node] { return GetProgress(Node) * 2.0f; })
+			];
+		}
+		Triangle->AddSlot()
+		[
+			SNew(SMageLink).From(AltarPlaces[Node]).To(AltarPlaces[AltarCenter])
+			.Visibility_Lambda([this, Node]
+			{
+				const EAltarNode State = GetAltarNode(Node).State;
+				return GetAltarNode(AltarCenter).State != EAltarNode::Hidden && (State == EAltarNode::Owned || State == EAltarNode::New) ? EVisibility::HitTestInvisible : EVisibility::Hidden;
+			})
+			.Color_Lambda([this, Node] { return GetAltarNode(Node).Color; })
+			.Fraction_Lambda([GetProgress] { return GetProgress(AltarCenter) * 2.0f - 1.0f; })
+		];
+	}
+	for (int32 Index = 0; Index < AltarNodeCount; ++Index)
+	{
+		Triangle->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+		.Padding(AltarPlaces[Index].X - NodeWidth * 0.5f, AltarPlaces[Index].Y - AltarNodeSize * 0.5f, 0.0f, 0.0f)
+		[ SNew(SBox).WidthOverride(NodeWidth)[ MakeAltarNode(Index) ] ];
+	}
+
+	// On the outer side of each corner, where no line passes
+	const FVector2f ChangePlaces[] = { { 376.0f, 12.0f }, { 22.0f, 222.0f }, { 566.0f, 222.0f } };
+	for (int32 Corner = 0; Corner < FMageBuild::MaxElements; ++Corner)
+	{
+		Triangle->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(ChangePlaces[Corner].X, ChangePlaces[Corner].Y, 0.0f, 0.0f)[ MakeChangeButton(Corner) ];
+	}
+
+	// Hidden instead of collapsed, so that the window keeps its size
+	const auto Shown = [this](bool bChoosing)
+	{
+		return TAttribute<EVisibility>::CreateLambda([this, bChoosing] { return IsChoosingElement() == bChoosing ? EVisibility::SelfHitTestInvisible : EVisibility::Hidden; });
+	};
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[ SNew(SBox).WidthOverride(660.0f).HeightOverride(376.0f)[ Triangle ] ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
+		[
+			SNew(SBox).HeightOverride(184.0f)
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(false))[ MakeAbilityChoice() ] ]
+				+ SOverlay::Slot()[ SNew(SBox).Visibility(Shown(true))[ MakeElementChoice() ] ]
+			]
+		];
+}
+
+TSharedRef<SWidget> SMageHud::MakeChangeButton(int32 Corner)
+{
+	return SNew(SBox).WidthOverride(72.0f).HeightOverride(28.0f)
+	.Visibility_Lambda([this, Corner] { return GetBuild().Elements.IsValidIndex(Corner) && !IsChoosingElement() ? EVisibility::SelfHitTestInvisible : EVisibility::Hidden; })
+	[
+		SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		.OnClicked_Lambda([this, Corner]
+		{
+			StopChoosingElement();
+			ChangingCorner = Corner;
+			return FReply::Handled();
+		})
+		[ SNew(STextBlock).Font(Font(11)).ColorAndOpacity(PaleGold).Text(LOCTEXT("ChangeElement", "Change")) ]
+	];
+}
+
+TSharedRef<SWidget> SMageHud::MakeAbilityChoice()
+{
+	const FText Keys[] = { INVTEXT("LMB"), INVTEXT("RMB"), INVTEXT("Q"), INVTEXT("E") };
+	const TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox);
+	for (int32 Index = 0; Index < static_cast<int32>(EMageAbilitySlot::Count); ++Index)
+	{
+		const EMageAbilitySlot Slot = static_cast<EMageAbilitySlot>(Index);
+		Buttons->AddSlot().FillWidth(1.0f).Padding(4.0f, 0.0f)
+		[
+			SNew(SOverlay)
+			+ SOverlay::Slot()
+			[
+				SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.OnClicked_Lambda([this, Slot] { AltarSlot = Slot; return FReply::Handled(); })
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Font(Font(14)).ColorAndOpacity(PaleGold).Text(Keys[Index]) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+					[ SNew(STextBlock).Font(Font(12)).Text_Lambda([this, Slot] { return FText::FromString(GetSlotInfo(Slot).Name); }) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+					[
+						SNew(STextBlock).Font(Font(11, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
+						.Text_Lambda([this, Slot] { return FText::FromString(MageClasses::GetInfo(GetBuild().GetSource(Slot)).Name); })
+					]
+				]
+			]
+			+ SOverlay::Slot()
+			[
+				SNew(SImage).Image(&ActiveFrame)
+				.Visibility_Lambda([this, Slot] { return AltarSlot == Slot ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+			]
+		];
+	}
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().FillHeight(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Font(Font(12, false)).Justification(ETextJustify::Center).LineHeightPercentage(1.2f)
+			.Text_Lambda([this] { return DescribeAltarChoice(); })
+		]
+		+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(78.0f)[ Buttons ] ];
+}
+
+FText SMageHud::DescribeAltarChoice() const
+{
+	// What is under the cursor, or otherwise what the chosen button casts now
+	EMageClass Source = GetBuild().GetSource(AltarSlot);
+	const TSharedPtr<SWidget>* Hovered = Algo::FindByPredicate(AltarNodes, [](const TSharedPtr<SWidget>& Node) { return Node->IsHovered(); });
+	if (Hovered)
+	{
+		const int32 Index = static_cast<int32>(Hovered - AltarNodes);
+		const FAltarNode Node = GetAltarNode(Index);
+		const FText Name = FText::FromString(Node.Name);
+		switch (Node.State)
+		{
+		case EAltarNode::Free:
+			return LOCTEXT("FreeHelp", "Click to add another element");
+		case EAltarNode::NeedsLevel:
+			return FText::Format(LOCTEXT("LevelHelp", "You can add another element at level {0}"), GetElementLevel(Index));
+		case EAltarNode::Closed:
+			return FText::Format(LOCTEXT("ClosedHelp", "{0} is closed: {1} already forms a pair with {2}"), Name,
+				FText::FromString(GetAltarNode(2).Name), FText::FromString(MageClasses::GetInfo(GetBuild().Joined).Name));
+		default:
+			if (Node.Class == EMageClass::Count)
+			{
+				return FText::Format(LOCTEXT("SoonHelp", "{0} is yours, but its abilities are coming soon"), Name);
+			}
+			Source = Node.Class;
+		}
+	}
+
+	const FMageClassInfo Info = MageClasses::GetInfo(Source);
+	const FMageSlotInfo& Slot = Info.Slots[static_cast<int32>(AltarSlot)];
+	const UMageAbility* Ability = Slot.Ability.GetDefaultObject();
+	return FText::Format(LOCTEXT("AbilityHelp", "{0}  -  {1}\n{2}\nDamage {3}   Mana {4}   Cooldown {5} s"), FText::FromString(Slot.Name), FText::FromString(Info.Name),
+		FText::FromString(Slot.Description), FMath::RoundToInt(Ability->GetDamageFor(GetPlayer())), Ability->GetManaCost(), Decimals(Ability->GetCooldownFor(GetPlayer())));
+}
+
+TSharedRef<SWidget> SMageHud::MakeElementChoice()
+{
+	const TSharedRef<SHorizontalBox> Choices = SNew(SHorizontalBox);
+	for (const EMageClass Element : { EMageClass::Fire, EMageClass::Water, EMageClass::Earth, EMageClass::Wind })
+	{
+		Choices->AddSlot().AutoWidth().Padding(4.0f, 0.0f)
+		[
+			SNew(SBox).WidthOverride(130.0f).HeightOverride(46.0f)
+			.Visibility_Lambda([this, Element] { return GetBuild().Elements.Contains(Element) ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+			[
+				SNew(SOverlay)
+				+ SOverlay::Slot()
+				[
+					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.OnClicked_Lambda([this, Element]
+					{
+						NewElement = Element;
+						NewJoined = EMageClass::Count;
+						HoldTime = 0.0f;
+						return FReply::Handled();
+					})
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()[ SNew(SBox).WidthOverride(28.0f).HeightOverride(28.0f)[ SNew(SMageIcon).Image(GetIcon(GetElementIcon(Element))) ] ]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+						[ SNew(STextBlock).Font(Font(14)).Text(FText::FromString(MageClasses::GetInfo(Element).Name)) ]
+					]
+				]
+				+ SOverlay::Slot()
+				[
+					SNew(SImage).Image(&ActiveFrame)
+					.Visibility_Lambda([this, Element] { return NewElement == Element ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				]
+			]
+		];
+	}
+
+	return SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Choices ]
+		+ SVerticalBox::Slot().FillHeight(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		[
+			SNew(STextBlock).Font(Font(12, false)).Justification(ETextJustify::Center).LineHeightPercentage(1.2f)
+			.Text_Lambda([this] { return DescribeNewElement(); })
+		]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 10.0f, 0.0f)
+			[
+				SNew(SBox).WidthOverride(120.0f).HeightOverride(50.0f)
+				[
+					SNew(SButton).ButtonStyle(&ButtonStyle).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.OnClicked_Lambda([this] { StopChoosingElement(); return FReply::Handled(); })
+					[ SNew(STextBlock).Font(Font(15)).ColorAndOpacity(PaleGold).Text(LOCTEXT("CancelElement", "Cancel")) ]
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).WidthOverride(310.0f).HeightOverride(50.0f)
+				[
+					SNew(SOverlay)
+					+ SOverlay::Slot()
+					[
+						SAssignNew(HoldButton, SButton).ButtonStyle(&ButtonStyle).IsFocusable(false)
+						.IsEnabled_Lambda([this] { return CanConfirmElement(); })
+					]
+					+ SOverlay::Slot().Padding(3.0f)
+					[
+						SNew(SMageFill).Brush(&SlotFill).bHorizontal(true).Color(FLinearColor(0.85f, 0.55f, 0.12f, 0.7f)).Visibility(EVisibility::HitTestInvisible)
+						.Fraction_Lambda([this] { return HoldTime / AltarHold; })
+					]
+					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Font(Font(15)).Visibility(EVisibility::HitTestInvisible)
+						.Text_Lambda([this]
+						{
+							return IsAddingElement() ? LOCTEXT("HoldElement", "Hold to add it")
+								: FText::Format(LOCTEXT("HoldChange", "Hold to change it: {0} gold"), GetChangePrice());
+						})
+						.ColorAndOpacity_Lambda([this] { return CanConfirmElement() ? PaleGold : FLinearColor(0.4f, 0.4f, 0.42f); })
+					]
+				]
+			]
+		];
+}
+
+FText SMageHud::DescribeNewElement() const
+{
+	if (const FMageBuild Now = GetBuild(); Now.Elements.IsValidIndex(ChangingCorner))
+	{
+		const FText Old = FText::FromString(MageClasses::GetInfo(Now.Elements[ChangingCorner]).Name);
+		if (GetState() && GetState()->GetGold() < GetChangePrice())
+		{
+			return FText::Format(LOCTEXT("ChangePoor", "Changing {0} costs {1} gold, and you have {2}"), Old, GetChangePrice(), GetState()->GetGold());
+		}
+		return NewElement == EMageClass::Count ? FText::Format(LOCTEXT("ChangeHelp", "Choose the element that takes the place of {0}"), Old)
+			: FText::Format(LOCTEXT("ChangeResult", "{0} takes the place of {1}, as shown above\nThe buttons that used what you lose change too"),
+				FText::FromString(MageClasses::GetInfo(NewElement).Name), Old);
+	}
+
+	const FMageBuild Build = GetShownBuild();
+	if (NewElement == EMageClass::Count)
+	{
+		return Build.Elements.Num() < 2 ? LOCTEXT("ChooseSecond", "Choose your second element") : LOCTEXT("ChooseThird", "Choose your third element");
+	}
+
+	const auto Name = [](const FString& Text, EMageClass Result)
+	{
+		return Result == EMageClass::Count ? FText::Format(LOCTEXT("SoonName", "{0} (coming soon)"), FText::FromString(Text)) : FText::FromString(Text);
+	};
+	const FText Element = FText::FromString(MageClasses::GetInfo(NewElement).Name);
+	if (Build.Elements.Num() == 2)
+	{
+		const FMagePair* Pair = Build.GetFirstPair();
+		return !Pair ? FText::GetEmpty() : FText::Format(LOCTEXT("SecondHelp", "{0} = {1}\nYou also get every ability of {2}. You can change it later"),
+			FText::FromString(Build.GetElementNames()), Name(Pair->Name, Pair->Result), Element);
+	}
+
+	const FMagePair* First = Build.GetFirstPair();
+	const FMagePair* Second = Build.GetSecondPair();
+	const FMageTriple* Triple = Build.GetTriple();
+	if (!First || !Second || !Triple)
+	{
+		return FText::Format(LOCTEXT("ChoosePair", "Click on the pair that {0} forms: {1} or {2}\nThe other one will stay closed"), Element,
+			FText::FromString(GetAltarNode(4).Name), FText::FromString(GetAltarNode(5).Name));
+	}
+	return FText::Format(LOCTEXT("ThirdHelp", "{0} + {1} = {2}\nYou also get every ability of {3}. You can change it later"),
+		FText::FromString(First->Name), FText::FromString(Second->Name), Name(Triple->Name, Triple->Result), Element);
+}
+
 TSharedRef<SWidget> SMageHud::MakeCooking()
 {
 	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox)
@@ -2123,14 +2756,14 @@ TSharedRef<SWidget> SMageHud::MakeCombatSkills()
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(STextBlock).Font(Font(13))
-				.Text_Lambda([this, Index, Key = Keys[Index]] { return FText::Format(INVTEXT("{0}  ({1})"), FText::FromString(GetClass().Slots[Index].Name), Key); })
+				.Text_Lambda([this, Index, Key = Keys[Index]] { return FText::Format(INVTEXT("{0}  ({1})"), FText::FromString(GetSlotInfo(static_cast<EMageAbilitySlot>(Index)).Name), Key); })
 			]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock).Font(Font(11, false)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.75f))
 				.Text_Lambda([this, Index]
 				{
-					const UMageAbility* Ability = GetClass().Slots[Index].Ability.GetDefaultObject();
+					const UMageAbility* Ability = GetSlotInfo(static_cast<EMageAbilitySlot>(Index)).Ability.GetDefaultObject();
 					return FText::Format(LOCTEXT("SkillValues", "Damage {0}   Mana {1}   Cooldown {2} s"),
 						FMath::RoundToInt(Ability->GetDamageFor(GetPlayer())), Ability->GetManaCost(), Decimals(Ability->GetCooldownFor(GetPlayer())));
 				})
@@ -2245,8 +2878,8 @@ TSharedRef<SWidget> SMageHud::MakeCharacter()
 						Bonuses += TEXT("\n") + MageItems::DescribeValue(Item);
 					}
 				}
-				return FText::Format(LOCTEXT("CharacterValues", "Class:  {0}\nLevel:  {1}\nLife:  {2} / {3}\nMana:  {4} / {5}\nPower:  {6}{7}"),
-					FText::FromString(GetClass().Name), State ? State->GetMageLevel() : 1,
+				return FText::Format(LOCTEXT("CharacterValues", "Elements:  {0}\nLevel:  {1}\nLife:  {2} / {3}\nMana:  {4} / {5}\nPower:  {6}{7}"),
+					FText::FromString(GetBuild().GetElementNames()), State ? State->GetMageLevel() : 1,
 					FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetHealthAttribute())), FMath::RoundToInt(GetAttribute(UMageAttributeSet::GetMaxHealthAttribute())),
 					FMath::CeilToInt(GetAttribute(UMageAttributeSet::GetManaAttribute())), FMath::RoundToInt(GetAttribute(UMageAttributeSet::GetMaxManaAttribute())), State ? State->GetPower() : 0, FText::FromString(Bonuses));
 			})
@@ -2269,10 +2902,14 @@ AMagePlayerController* SMageHud::GetController() const
 	return HUD.IsValid() ? Cast<AMagePlayerController>(HUD->GetOwningPlayerController()) : nullptr;
 }
 
-FMageClassInfo SMageHud::GetClass() const
+FMageBuild SMageHud::GetBuild() const
 {
-	const AMageCharacter* Player = GetPlayer();
-	return MageClasses::GetInfo(Player ? Player->GetMageClass() : EMageClass::Fire);
+	return GetPlayer() ? GetPlayer()->GetBuild() : FMageBuild();
+}
+
+FMageSlotInfo SMageHud::GetSlotInfo(EMageAbilitySlot Slot) const
+{
+	return MageClasses::GetSlot(GetBuild(), Slot);
 }
 
 float SMageHud::GetAttribute(const FGameplayAttribute& Attribute) const
@@ -2283,7 +2920,7 @@ float SMageHud::GetAttribute(const FGameplayAttribute& Attribute) const
 
 bool SMageHud::CanPay(EMageAbilitySlot Slot) const
 {
-	return GetAttribute(UMageAttributeSet::GetManaAttribute()) >= GetClass().Slots[static_cast<int32>(Slot)].Ability.GetDefaultObject()->GetManaCost();
+	return GetAttribute(UMageAttributeSet::GetManaAttribute()) >= GetSlotInfo(Slot).Ability.GetDefaultObject()->GetManaCost();
 }
 
 float SMageHud::GetReadiness(EMageAbilitySlot Slot, float& OutRemaining) const

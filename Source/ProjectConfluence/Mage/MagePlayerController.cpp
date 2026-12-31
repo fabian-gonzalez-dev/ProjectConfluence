@@ -132,11 +132,16 @@ void AMagePlayerController::LoadProgress()
 		Progress->Pets.AddUnique(EMagePetKind::KingSlime);
 		Progress->Pet = EMagePetKind::KingSlime;
 	}
-	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->MageClass, Progress->Bag, Progress->Equipment, Progress->Trades, Progress->Food,
+	if (Progress->MageClass != EMageClass::Fire)
+	{
+		Progress->Build = Progress->MageClass;
+		Progress->MageClass = EMageClass::Fire;
+	}
+	ServerRestoreProgress(Progress->Level, Progress->Experience, Progress->Build, Progress->Bag, Progress->Equipment, Progress->Trades, Progress->Food,
 		Progress->Pets, Progress->Pet, Progress->Stash, Progress->Gold, Progress->PetFilter);
 }
 
-void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, EMageClass SavedClass,
+void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, int32 Experience, const FMageBuild& SavedBuild,
 	const TArray<FMageItem>& Bag, const TArray<FMageItem>& Equipment, const TArray<FMageTradeProgress>& Trades, const TArray<int32>& Food,
 	const TArray<EMagePetKind>& Pets, EMagePetKind Pet, const TArray<FMageItem>& Stash, int32 Gold, EMageRarity PetFilter)
 {
@@ -146,11 +151,11 @@ void AMagePlayerController::ServerRestoreProgress_Implementation(int32 Level, in
 		return;
 	}
 
-	State->Restore(Level, Experience, SavedClass, Bag, Equipment, Trades, Food, Pets, Pet, Stash, Gold, PetFilter);
-	MageClass = State->GetMageClass();
+	State->Restore(Level, Experience, SavedBuild, Bag, Equipment, Trades, Food, Pets, Pet, Stash, Gold, PetFilter);
+	Build = State->GetBuild();
 	if (AMageCharacter* Body = GetPawn<AMageCharacter>())
 	{
-		Body->ChooseClass(MageClass);
+		Body->ChooseBuild(Build);
 		Body->RefreshStats(EMageRefill::Full);
 	}
 }
@@ -159,7 +164,7 @@ void AMagePlayerController::SaveProgress()
 {
 	const AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
 	if (!Progress || !State || !State->IsRestored()
-		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->MageClass == State->GetMageClass()
+		|| (Progress->Level == State->GetMageLevel() && Progress->Experience == State->GetExperience() && Progress->Build == State->GetBuild()
 			&& Progress->Bag == State->GetBag() && Progress->Equipment == State->GetEquipment() && Progress->Stash == State->GetStash() && Progress->Trades == State->GetTrades()
 			&& Progress->Pets == State->GetPets() && Progress->Pet == State->GetPet() && Progress->Food == State->GetFood() && Progress->Gold == State->GetGold()
 			&& Progress->PetFilter == State->GetPetFilter()))
@@ -169,7 +174,7 @@ void AMagePlayerController::SaveProgress()
 
 	Progress->Level = State->GetMageLevel();
 	Progress->Experience = State->GetExperience();
-	Progress->MageClass = State->GetMageClass();
+	Progress->Build = State->GetBuild();
 	Progress->Bag = State->GetBag();
 	Progress->Equipment = State->GetEquipment();
 	Progress->Stash = State->GetStash();
@@ -323,7 +328,10 @@ void AMagePlayerController::Interact(AActor* Actor)
 	}
 	else if (!Station)
 	{
-		Body->UseAltar();
+		if (HUD->GetPanel() != EMagePanel::Altar)
+		{
+			HUD->TogglePanel(EMagePanel::Altar);
+		}
 	}
 	else if (HUD->GetPanel() != Station->GetPanel() && !(HUD->IsCrafting() && Station->GetPanel() == EMagePanel::Upgrade))
 	{
@@ -354,11 +362,7 @@ void AMagePlayerController::Walk(AMageCharacter* Body)
 	if (IsInReachOf(Target, Body))
 	{
 		WalkTarget.Reset();
-		// Combining elements cannot be undone and what it offers is only seen from close, so the altar waits for another click
-		if (!Target->IsA<AMageAltar>())
-		{
-			Interact(Target);
-		}
+		Interact(Target);
 		return;
 	}
 

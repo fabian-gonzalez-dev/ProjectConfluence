@@ -22,6 +22,7 @@ protected:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void UpdateVisuals();
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 400.0f;
@@ -40,5 +41,4 @@ protected:
 private:
 
 	void Burst();
-	void UpdateVisuals();
 };

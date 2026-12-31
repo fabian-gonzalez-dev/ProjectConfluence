@@ -24,6 +24,9 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Moves what is seen. Time is in seconds */
+	virtual void UpdatePieces(float Time);
+
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	float Radius = 400.0f;
 

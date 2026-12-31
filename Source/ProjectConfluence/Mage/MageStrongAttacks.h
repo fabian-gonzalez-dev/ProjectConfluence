@@ -76,3 +76,18 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category="Mage")
 	TArray<TObjectPtr<UStaticMeshComponent>> Streaks;
 };
+
+/** Sand: a dune that grows on its way */
+UCLASS()
+class AMageDune : public AMageWave
+{
+	GENERATED_BODY()
+public:
+	AMageDune();
+protected:
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(VisibleAnywhere, Category="Mage")
+	TArray<TObjectPtr<UStaticMeshComponent>> Mounds;
+};

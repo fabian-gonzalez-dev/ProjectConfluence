@@ -22,8 +22,12 @@ public:
 	UPROPERTY(EditAnywhere, Category="Mage")
 	int32 Experience = 0;
 
-	UPROPERTY(EditAnywhere, Category="Mage")
+	/** Only in old files, from when the whole class changed at the altar. Becomes the build when loading */
+	UPROPERTY()
 	EMageClass MageClass = EMageClass::Fire;
+
+	UPROPERTY()
+	FMageBuild Build;
 
 	UPROPERTY()
 	TArray<FMageItem> Bag;

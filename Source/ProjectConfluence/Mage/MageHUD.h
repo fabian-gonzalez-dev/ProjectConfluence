@@ -36,7 +36,9 @@ enum class EMagePanel : uint8
 	Weaving,
 	Leatherworking,
 	/** Only next to the portal of the city: the list of hunting zones */
-	Travel
+	Travel,
+	/** Only next to the altar: the elements and the ability of each button */
+	Altar
 };
 
 /** Creates the screen interface, and draws by itself what is tied to the world or only appears for a moment */
@@ -121,7 +123,6 @@ private:
 	void DrawBar(float X, float Y, float Width, float Height, float Fraction, const FLinearColor& Color);
 	void DrawCentered(const FString& Text, const FLinearColor& Color, float Y, float Scale, float Center = 0.5f);
 	void DrawLevelUp(const AMageCharacter* Player);
-	void DrawAltar(const AMageCharacter* Player);
 	/** Names in the world that can be clicked */
 	void DrawNames(const AMageCharacter* Player);
 	void DrawName(AActor* Actor, const FString& Name, const FLinearColor& Color, const FVector& Location);

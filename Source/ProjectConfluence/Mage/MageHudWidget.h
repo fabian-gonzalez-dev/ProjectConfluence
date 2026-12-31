@@ -9,12 +9,14 @@
 #include "Styling/SlateTypes.h"
 #include "Widgets/SCompoundWidget.h"
 
+class AMageAltar;
 class AMageCharacter;
 class AMageHUD;
 class AMageHuntingZone;
 class AMagePlayerController;
 class AMagePlayerState;
 class FMageItemDrag;
+class SButton;
 enum class EMagePanel : uint8;
 
 /**
@@ -73,6 +75,63 @@ private:
 	TSharedRef<SWidget> MakeTravel();
 	TSharedRef<SWidget> MakeZone(int32 Tier);
 	const AMageHuntingZone* FindZone(int32 Tier) const;
+
+	/** What can be in each place of the altar */
+	enum class EAltarNode : uint8
+	{
+		/** It still lacks some element */
+		Hidden,
+		/** An element can be added there */
+		Free,
+		NeedsLevel,
+		/** Part of the element being added */
+		New,
+		/** One of the pairs that the element being added can form */
+		Choice,
+		Owned,
+		/** The third element formed the other pair */
+		Closed
+	};
+	struct FAltarNode
+	{
+		EAltarNode State = EAltarNode::Hidden;
+		/** Count if it has no abilities yet */
+		EMageClass Class = EMageClass::Count;
+		FString Name;
+		FLinearColor Color = FLinearColor(0.05f, 0.05f, 0.06f);
+	};
+
+	/** The elements as a triangle, and below, the button that is being changed or the element that is being added */
+	TSharedRef<SWidget> MakeAltar();
+	TSharedRef<SWidget> MakeAltarNode(int32 Index);
+	TSharedRef<SWidget> MakeAbilityChoice();
+	TSharedRef<SWidget> MakeElementChoice();
+	FAltarNode GetAltarNode(int32 Index) const;
+	void OnAltarNodePressed(int32 Index);
+	FText DescribeAltarNode(int32 Index) const;
+	FText DescribeAltarChoice() const;
+	FText DescribeNewElement() const;
+	/** With the element being added or changed */
+	FMageBuild GetShownBuild() const;
+	/** To add one more, when they already have that many */
+	int32 GetElementLevel(int32 Elements) const;
+	/** The one that the player is using, or one like any other */
+	const AMageAltar& GetAltar() const;
+	/** In gold, to change an element */
+	int32 GetChangePrice() const;
+	bool CanAddElement(int32 Corner) const;
+	bool IsAddingElement() const { return AddingCorner != INDEX_NONE; }
+	bool IsChangingElement() const { return ChangingCorner != INDEX_NONE; }
+	bool IsChoosingElement() const { return IsAddingElement() || IsChangingElement(); }
+	void StopChoosingElement();
+	/** Whether what was chosen can be added, or can be changed and paid for */
+	bool CanConfirmElement() const;
+	void ConfirmElement();
+	/** Next to an element, to put another one in its place */
+	TSharedRef<SWidget> MakeChangeButton(int32 Corner);
+	/** Adds or changes the element when the button has been held for long enough */
+	void UpdateAltar(float DeltaSeconds);
+
 	/** The window of the station of a refining skill */
 	TSharedRef<SWidget> MakeRefining(EMageTrade Refining);
 	TSharedRef<SWidget> MakeRecipe(EMageTrade Refining, int32 Tier);
@@ -128,6 +187,7 @@ private:
 	/** Of a piece or a stack */
 	static FString GetIconName(const FMageItem& Item);
 	static FString GetPetIcon(EMagePetKind Kind);
+	static FString GetElementIcon(EMageClass Class);
 
 	/** Every skill of the player: combat, gathering, refining and crafting */
 	TSharedRef<SWidget> MakeSkills();
@@ -145,7 +205,9 @@ private:
 	int32 GetFood(EMageFood Kind) const;
 	/** Count if there is none */
 	EMageFood GetNextDish() const;
-	FMageClassInfo GetClass() const;
+	FMageBuild GetBuild() const;
+	/** The ability that a button casts now */
+	FMageSlotInfo GetSlotInfo(EMageAbilitySlot Slot) const;
 	float GetAttribute(const FGameplayAttribute& Attribute) const;
 	bool CanPay(EMageAbilitySlot Slot) const;
 	/** Zero right after casting and one when ready */
@@ -169,6 +231,22 @@ private:
 		EMageFood Kind;
 	};
 	TArray<FFoodCell> FoodCells;
+
+	/** The corners, the sides and the center */
+	TSharedPtr<SWidget> AltarNodes[7];
+	/** The button whose ability is being chosen */
+	EMageAbilitySlot AltarSlot = EMageAbilitySlot::Basic;
+	/** INDEX_NONE if no element is being added */
+	int32 AddingCorner = INDEX_NONE;
+	/** INDEX_NONE if no element is being changed */
+	int32 ChangingCorner = INDEX_NONE;
+	/** Count until they are chosen */
+	EMageClass NewElement = EMageClass::Count;
+	EMageClass NewJoined = EMageClass::Count;
+	TSharedPtr<SButton> HoldButton;
+	float HoldTime = 0.0f;
+	/** It already added one, and has to be released before the next */
+	bool bHoldSpent = false;
 
 	/** What the card says. Without an anchor it is hidden */
 	struct FDetails
@@ -203,6 +281,7 @@ private:
 	static constexpr float StashWidth = 636.0f;
 	static constexpr float CraftingWidth = 480.0f;
 	static constexpr float TravelWidth = 640.0f;
+	static constexpr float AltarWidth = 700.0f;
 	/** Between the window and the panel of a station */
 	static constexpr float PanelGap = 16.0f;
 	static constexpr float DetailsWidth = 330.0f;
@@ -224,5 +303,12 @@ private:
 	FSlateRoundedBoxBrush ActiveFrame = FSlateRoundedBoxBrush(FLinearColor::Transparent, 8.0f, FLinearColor(0.85f, 0.65f, 0.25f), 3.0f);
 	FSlateRoundedBoxBrush DetailsFrame = FSlateRoundedBoxBrush(FLinearColor::White, 8.0f);
 	FSlateRoundedBoxBrush DetailsFill = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.015f), 6.0f);
+	FSlateRoundedBoxBrush AltarBack = FSlateRoundedBoxBrush(FLinearColor(0.01f, 0.01f, 0.02f), 34.0f);
+	FSlateRoundedBoxBrush AltarFill = FSlateRoundedBoxBrush(FLinearColor::White, 31.0f);
+	FSlateRoundedBoxBrush AltarRing = FSlateRoundedBoxBrush(FLinearColor::Transparent, 34.0f, FLinearColor(0.35f, 0.3f, 0.2f), 3.0f);
+	FSlateRoundedBoxBrush AltarChosenRing = FSlateRoundedBoxBrush(FLinearColor::Transparent, 34.0f, FLinearColor(1.0f, 0.65f, 0.05f), 5.0f);
+	FSlateRoundedBoxBrush AltarCallRing = FSlateRoundedBoxBrush(FLinearColor::Transparent, 34.0f, FLinearColor(0.85f, 0.75f, 0.5f), 4.0f);
+	FSlateRoundedBoxBrush AltarHoverRing = FSlateRoundedBoxBrush(FLinearColor::Transparent, 34.0f, FLinearColor::White, 4.0f);
+	FSlateRoundedBoxBrush AltarLabel = FSlateRoundedBoxBrush(FLinearColor(0.015f, 0.015f, 0.025f, 0.94f), 6.0f);
 	FButtonStyle ButtonStyle;
 };

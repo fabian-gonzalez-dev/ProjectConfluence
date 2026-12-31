@@ -31,7 +31,7 @@ Each class has four abilities: a basic with a light hit, a strong one that knock
 
 For now abilities only deal damage: they do not slow, root or pull enemies. The only exception is the knockback of the strong ability.
 
-The values of each type are the same for every class, basic or combined, including the damage of Q:
+The values of each type are the same for every element, pair and triple, including the damage of Q:
 
 | Type | Damage | Mana | Cooldown | Reach |
 | --- | --- | --- | --- | --- |
@@ -62,9 +62,22 @@ Abilities cast where you aim reach up to 10 m from the mage. Spells do not damag
 
 **Can they be combined in the same build?**
 
-At the altar in the city, from level 5. There is a limit of two elements per mage for now. When you combine them, your class changes completely to that of the new element, and its abilities replace the ones you had.
+Yes. Each mage can have up to three elements, which are added at the altar in the city:
 
-| Combination | Resulting class |
+1. You start with one basic element.
+2. From level 5 you add a second one. Both form a **pair**: water + wind = ice.
+3. From level 10 you add a third one, and choose which of your two elements it forms a second pair with. Adding earth to ice gives sand if it joins wind, or wood if it joins water. The pair that you do not choose stays closed.
+4. The two pairs together form a **triple**: ice + sand = crystal.
+
+An element is never repeated, and the order in which they were chosen does not matter: the same two pairs always form the same triple.
+
+Each element, pair and triple gives one ability for each button (left click, right click, Q and E), but only one can be equipped in each button. A mage with water, wind, earth, ice, sand and crystal has six to choose from for each one, and can mix them freely. Changing them is free, but only at the altar.
+
+Adding an element does not take away any ability, nor change the ones that were equipped.
+
+At the altar, any of the elements can also be changed for one that the mage does not have. The new one takes its place in the pairs: changing the water of an ice mage for earth gives sand. The buttons that used what is lost change to what takes its place, or to the new element if that combination has no abilities yet, and the others stay. It costs 20 gold for each level of the mage: 100 at level 5 and 200 at level 10.
+
+| Pair | Result |
 | --- | --- |
 | Water + wind | Ice |
 | Fire + earth | Lava |
@@ -73,11 +86,32 @@ At the altar in the city, from level 5. There is a limit of two elements per mag
 | Earth + water | Wood |
 | Earth + wind | Sand |
 
-Each combined class keeps something recognizable from its two original elements.
+The element that both pairs of a triple share is its core, and sets its character:
+
+| Elements | Pairs | Core | Triple |
+| --- | --- | --- | --- |
+| Water, wind, earth | Ice + sand | Wind | Crystal |
+| Water, wind, earth | Ice + wood | Water | Frostbloom |
+| Water, wind, earth | Sand + wood | Earth | Fossil |
+| Fire, water, wind | Steam + lightning | Fire | Storm |
+| Fire, water, wind | Steam + ice | Water | Mist |
+| Fire, water, wind | Lightning + ice | Wind | Aurora |
+| Fire, water, earth | Lava + steam | Fire | Obsidian |
+| Fire, water, earth | Lava + wood | Earth | Ember |
+| Fire, water, earth | Steam + wood | Water | Swamp |
+| Fire, wind, earth | Lava + lightning | Fire | Plasma |
+| Fire, wind, earth | Lava + sand | Earth | Glass |
+| Fire, wind, earth | Lightning + sand | Wind | Magnetism |
+
+A triple is not stronger than a pair or a basic element: all of them share the values of each type. What changes is how its abilities work.
+
+For now only the pairs of ice and sand and the triple of crystal have abilities. The other elements can already be added, and their pairs and triples are shown as "coming soon".
 
 | Class | Basic (left click) | Strong (right click) | Area (Q) | Ultimate (E) |
 | --- | --- | --- | --- | --- |
 | Ice | Ice Lance | Frost Wave | Ice Burst | Blizzard |
+| Sand | Sand Shot | Dune | Sinkhole | Sandstorm |
+| Crystal | Shard | Prism | Shatter | Crystal Storm |
 
 | Class | Ability | Effect |
 | --- | --- | --- |
@@ -85,10 +119,20 @@ Each combined class keeps something recognizable from its two original elements.
 | Ice | Frost Wave | A front of leaning ice crystals |
 | Ice | Ice Burst | 40 damage where you aim, radius of 4 m, in a single hit |
 | Ice | Blizzard | Where you aim, 5 hits in 5 s |
+| Sand | Sand Shot | As fast as the Wind Blade: 26 m per second. Leaves a cloud of dust where it hits, only for its looks |
+| Sand | Dune | A dune that grows on its way |
+| Sand | Sinkhole | 40 damage where you aim, radius of 4 m; split into 4 hits in 2 s. It does not pull enemies |
+| Sand | Sandstorm | Starts where you aim and moves on in that direction, 1 m per second; 5 hits in 5 s |
+| Crystal | Shard | As fast as the Wind Blade: 26 m per second. Stays stuck for a moment where it hits, only for its looks |
+| Crystal | Prism | Rows of crystals that come out of the ground one after another |
+| Crystal | Shatter | A crystal grows where you aim and bursts after 1 s: 40 damage in a single hit, radius of 4 m |
+| Crystal | Crystal Storm | Where you aim, 4 hits of 10 in 3 s while crystals fall, and one of 60 when they all burst 0.75 s later |
 
-Like the rest, ice only deals damage for now. Slowing and freezing are left for when those effects come to every class.
+Crystal is about anticipating: its best hits come late, but all at once. If Shatter turns out to be too hard to land, its wait will be shortened instead of raising its damage.
 
-_Pending: abilities for lava, steam, lightning, wood and sand._
+Like the rest, ice, sand and crystal only deal damage for now. Slowing and freezing are left for when those effects come to every element.
+
+_Pending: abilities for the pairs lava, steam, lightning and wood, and for the other 11 triples. The path of water, wind and earth can already be played whole, joining earth to wind._
 
 ## Combat
 
@@ -98,7 +142,7 @@ None for now.
 
 **Will combat be about aiming and shooting, or about setting up and chaining abilities?**
 
-Very simple: aim and shoot the abilities of your magic class.
+Very simple: aim and shoot the ability that you have in each button.
 
 - The basic attack has the same damage and attack speed for every class, without exceptions.
 - There are two basic stats, life and mana, and they are the same for every class: 100 of each at level 1.
@@ -121,14 +165,14 @@ Controls:
 | Wheel | Zoom |
 | Left click on the name of a piece on the ground | Pick it up |
 | Left click on the name of an ore vein, a tree, a fiber plant or a dead animal | Gather it. From farther away, the mage walks there first. Moving or casting interrupts it |
-| Left click on the name of the altar, the stash or a station | Use it, from up to 3 m away. From farther away, the mage walks there and uses it on arrival, except the altar, which needs another click. Moving with WASD cancels the walk |
+| Left click on the name of the altar, the stash or a station | Use it, from up to 3 m away. From farther away, the mage walks there and uses it on arrival. Moving with WASD cancels the walk |
 | R | Eat |
 | Hold the left click on a piece, in the inventory | Drag it to another space |
 | Ctrl + left click on a piece, in the inventory | Send it to the stash or the crafting station if one is open; otherwise, put it on or take it off. Resources are also sent to the stash, or to the Upgrade tab of the crafting station. With the shop open, pieces and resources of the bag are sold |
 | Left click on the name of a portal | In the city, choose a hunting zone. In a hunting zone, go back to the city. From farther away, the mage walks there first. Walking into the portal does the same |
 | I, K, C | Open the inventory, skills or character window |
 | Esc | Close the open window |
-| 1, 2, 3, 4 | Switch to fire, water, earth or wind (temporary, only for testing) |
+| 1, 2, 3, 4 | Start over with fire, water, earth or wind, losing the elements that were added (temporary, only for testing) |
 
 Interface:
 
@@ -142,17 +186,21 @@ Interface:
 - The stash, the crafting station and the shop open next to the inventory, so that pieces can be dragged between them.
 - The crafting station has two tabs: Upgrade, to go up a level, and Fusion, to improve the rarity. The chosen piece stays when changing between them.
 
-Switching class does not reset cooldowns; dying does. The class is kept after dying.
+- The altar shows the elements as a triangle:
+  - The corners are the elements, the sides the pairs and the center the triple. The ones that are not available yet show why: the level they need, that they are closed or that they are coming soon.
+  - Below are the four buttons. With one of them chosen, each place of the triangle shows its ability for that button, and a click equips it. Hovering over it shows what it does.
+  - To add an element, click on the free corner, choose the element and, if it is the third one, also the pair it forms. The button to confirm has to be held for 1 second, while the colors flow towards the center.
+  - To change an element, click on the Change button next to it and choose another one. The triangle shows what the elements would become, and the button to confirm shows the price and also has to be held for 1 second.
+
+Changing an ability does not reset cooldowns; dying does. The elements and the abilities are kept after dying.
 
 ## Progression
 
 **Does the character advance only by level, or also with a skill tree?**
 
-With a class tree: you start with a basic element and, when you add the second one, you move to the combined class.
+With a tree of elements: you start with a basic one, add the second at level 5 and the third at level 10. Each one brings new abilities to choose from.
 
-The character also levels up, and the second element unlocks at level 5. It is a low level on purpose, to test it quickly.
-
-To combine, go to the altar in the city with one of the two elements. For now only ice (water + wind) exists: water and wind mages can become ice mages, and the other combinations are shown as "coming soon".
+The character also levels up. Both levels are low on purpose, to test it quickly.
 
 Killing monsters gives experience (XP):
 
@@ -181,13 +229,13 @@ These are the values in tier 1. In a zone of tier N they are multiplied by 2N - 
 - Dying does not take away levels or XP.
 - Each hunting zone has a level range, and its monsters give no XP to players who have reached the highest level of the zone.
 - Each level gives 5 more life and 5 more mana. Damage does not change.
-- Level, XP, class, bag, equipment, stash, secondary skills, food, gold, pets and the filter of the pet are saved on each player's computer, and they bring them to any match they join.
+- Level, XP, elements, abilities, bag, equipment, stash, secondary skills, food, gold, pets and the filter of the pet are saved on each player's computer, and they bring them to any match they join.
 
 **Can the build be changed without starting over?**
 
-Yes. The combination can be undone, but it costs a resource that has to be farmed.
+Yes. The ability of each button can be changed for free at the altar. Any of the elements can also be changed, the first one included, for 20 gold per level of the mage.
 
-_Pending: which resource it is, where it comes from and how much it costs._
+_Pending: a way to change which pair the third element forms._
 
 **Are there other things to level up?**
 
@@ -346,6 +394,7 @@ Gold, the main currency. It is obtained by killing monsters, and by selling reso
 - Monsters give half of their XP in gold, rounded up: 5 a slime, 15 a beetle, 100 a boss. Like the XP, it is multiplied by 2N - 1 in a zone of tier N.
 - Every living player within 30 m receives all of it, right away: there is nothing to pick up. Unlike the XP, it is also given to those who have reached the highest level of the zone. Animals give none.
 - Dying does not take away gold.
+- It is spent at the shop, and at the altar to change an element.
 
 What the shop buys and sells:
 
@@ -389,7 +438,7 @@ Separate zones, connected by portals. You start in a city and travel from it to 
 - Each hunting zone has its own portal back to the city.
 - The four refining stations are next to the portal, where players arrive with what they gathered: the smelter and the woodshop on the left of the path, and the loom and the tannery on the right.
 - The stash is on the left of the fountain, with the crafting and cooking stations just below it.
-- The altar where elements are combined is on the right of the fountain, with the shop just below it.
+- The altar, where elements are added and abilities chosen, is on the right of the fountain, with the shop just below it.
 - Arriving in the city restores all your life and mana.
 - On arrival you are invulnerable for 2 seconds, and monsters appear at least 8 m away from portals.
 
@@ -504,8 +553,8 @@ _Pending_
 
 **How many abilities, enemies and zones do you want in the first prototype?**
 
-- Classes: fire, earth, water and wind, and finally ice to test combinations
-- Abilities: 4 per class (basic, strong, area and ultimate), 20 in total
+- Elements: fire, earth, water and wind, and the pairs of ice and sand. Up to three per mage
+- Abilities: 4 for each of them (basic, strong, area and ultimate), 24 in total
 - Zones: the starting city and five hunting zones
 - Enemies: 13 different small monsters
 - Animals: 6, at least one per zone

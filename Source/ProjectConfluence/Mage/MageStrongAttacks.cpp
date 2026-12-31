@@ -166,3 +166,42 @@ void AMageGust::Tick(float DeltaSeconds)
 		Streaks[Index]->SetRelativeLocation(FVector(FMath::Cos(Phase) * 40.0f, (Index + 0.5f) * Spacing - HalfWidth, 20.0f + FMath::Sin(Phase) * 40.0f));
 	}
 }
+
+AMageDune::AMageDune()
+{
+	for (int32 Index = 0; Index < 9; ++Index)
+	{
+		UStaticMeshComponent* Mound = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Mound%d"), Index));
+		Mound->SetupAttachment(RootComponent);
+		Mound->SetCastShadow(false);
+		MageVisuals::SetShape(Mound, MageVisuals::Sphere);
+		Mounds.Add(Mound);
+	}
+}
+
+void AMageDune::BeginPlay()
+{
+	Super::BeginPlay();
+
+	for (int32 Index = 0; Index < Mounds.Num(); ++Index)
+	{
+		MageVisuals::SetColor(Mounds[Index], Index % 2 ? FLinearColor(0.6f, 0.32f, 0.07f) : FLinearColor(0.45f, 0.22f, 0.04f));
+	}
+}
+
+void AMageDune::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// As wide as its reach from the beginning: only its height grows. Half sunk in the floor, which is about 55 below
+	const float Growth = FMath::Lerp(0.35f, 1.0f, FMath::Clamp(GetGameTimeSinceCreation() / InitialLifeSpan, 0.0f, 1.0f));
+	const float Spacing = HalfWidth * 2.0f / Mounds.Num();
+	for (int32 Index = 0; Index < Mounds.Num(); ++Index)
+	{
+		// Higher in the middle, like a crest
+		const float Side = (Index + 0.5f) / Mounds.Num() * 2.0f - 1.0f;
+		const float Height = (2.8f - 1.5f * Side * Side) * Growth;
+		Mounds[Index]->SetRelativeScale3D(FVector(1.5f, 1.1f, Height));
+		Mounds[Index]->SetRelativeLocation(FVector(Index % 2 ? 12.0f : -12.0f, Side * (HalfWidth - Spacing * 0.5f), -55.0f));
+	}
+}

@@ -45,6 +45,8 @@
 #include "MagePortal.h"
 #include "MageProjectile.h"
 #include "MageResourceNode.h"
+#include "MageSandAbilities.h"
+#include "MageCrystalAbilities.h"
 #include "MageSlam.h"
 #include "MageSpikes.h"
 #include "MageStation.h"
@@ -209,7 +211,7 @@ bool FMageBasicsTest::RunTest(const FString& Parameters)
 	}
 
 	// The area attacks also cover the same
-	for (UClass* Effect : {AMageFireZone::StaticClass(), AMageGeyser::StaticClass(), AMageSpikes::StaticClass(), AMageTornado::StaticClass(), AMageIceBurst::StaticClass()})
+	for (UClass* Effect : {AMageFireZone::StaticClass(), AMageGeyser::StaticClass(), AMageSpikes::StaticClass(), AMageTornado::StaticClass(), AMageIceBurst::StaticClass(), AMageSinkhole::StaticClass(), AMageShatter::StaticClass()})
 	{
 		const FFloatProperty* Property = FindFProperty<FFloatProperty>(Effect, TEXT("Radius"));
 		if (TestNotNull(Effect->GetName() + TEXT(" has a radius"), Property))
@@ -272,9 +274,9 @@ bool FMageWaterTest::RunTest(const FString& Parameters)
 
 	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 	Player->SetAsLocalPlayerController();
-	Player->MageClass = EMageClass::Water;
+	Player->Build = EMageClass::Water;
 	Player->Possess(Mage);
-	TestTrue(TEXT("Class restored on possession"), Mage->GetMageClass() == EMageClass::Water);
+	TestTrue(TEXT("Class restored on possession"), Mage->GetBuild() == FMageBuild(EMageClass::Water));
 
 	TestTrue(TEXT("Jet cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
 	Test.Advance(0.6f);
@@ -309,7 +311,7 @@ bool FMageEarthTest::RunTest(const FString& Parameters)
 
 	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 	Player->SetAsLocalPlayerController();
-	Player->MageClass = EMageClass::Earth;
+	Player->Build = EMageClass::Earth;
 	Player->Possess(Mage);
 
 	TestTrue(TEXT("Rock cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
@@ -343,7 +345,7 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 
 	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 	Player->SetAsLocalPlayerController();
-	Player->MageClass = EMageClass::Wind;
+	Player->Build = EMageClass::Wind;
 	Player->Possess(Mage);
 
 	// The other projectiles need 0.35 seconds to get there
@@ -360,6 +362,104 @@ bool FMageWindTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Ally unharmed"), Ally->GetAttributes()->GetHealth(), 100.0f);
 	TestEqual(TEXT("Does not move enemies"), Side->GetActorLocation(), FVector(600.0f, 350.0f, 0.0f));
 	TestEqual(TEXT("They can walk"), Side->GetCharacterMovement()->MaxWalkSpeed, 220.0f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageSandTest, "Mage.Sand", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageSandTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageSlime* Target = Test.Spawn<AMageSlime>(FVector(700.0f, 0.0f, 0.0f));
+	AMageSlime* Side = Test.Spawn<AMageSlime>(FVector(600.0f, 350.0f, 0.0f));
+	AMageSlime* Far = Test.Spawn<AMageSlime>(FVector(600.0f, 700.0f, 0.0f));
+	// Out of the reach of the sandstorm when it starts, 600 ahead, but on its way
+	AMageBeetle* Ahead = Test.Spawn<AMageBeetle>(FVector(1700.0f, 0.0f, 0.0f));
+	for (AMageEnemy* Each : TArray<AMageEnemy*>{ Target, Side, Far, Ahead })
+	{
+		Each->SetActorTickEnabled(false);
+	}
+
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->Build = EMageClass::Sand;
+	Player->Possess(Mage);
+
+	TestTrue(TEXT("Shot cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
+	Test.Advance(0.3f);
+	TestEqual(TEXT("Fast shot"), Target->GetAttributes()->GetHealth(), 40.0f);
+	TestEqual(TEXT("Leaves dust where it hits"), Test.Count<AMageDust>(), 1);
+	Test.Advance(0.5f);
+	TestEqual(TEXT("Which disappears"), Test.Count<AMageDust>(), 0);
+
+	TestTrue(TEXT("Sinkhole cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
+	Test.Advance(2.2f);
+	TestEqual(TEXT("Sinkhole gone"), Test.Count<AMageSinkhole>(), 0);
+	TestEqual(TEXT("Total damage"), Side->GetAttributes()->GetHealth(), 20.0f);
+	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
+	TestEqual(TEXT("Does not move enemies"), Side->GetActorLocation(), FVector(600.0f, 350.0f, 0.0f));
+
+	Target->Destroy();
+	TestTrue(TEXT("Sandstorm cast"), Mage->ActivateSlot(EMageAbilitySlot::Ultimate));
+	Test.Advance(1.5f);
+	TestEqual(TEXT("Does not reach yet"), Ahead->GetAttributes()->GetHealth(), 150.0f);
+	Test.Advance(4.1f);
+	TestTrue(TEXT("Reaches what is ahead"), Ahead->GetAttributes()->GetHealth() < 150.0f);
+	TestEqual(TEXT("Sandstorm gone"), Test.Count<AMageStorm>(), 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageCrystalTest, "Mage.Crystal", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FMageCrystalTest::RunTest(const FString& Parameters)
+{
+	FTestWorld Test;
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
+	AMageSlime* Target = Test.Spawn<AMageSlime>(FVector(700.0f, 0.0f, 0.0f));
+	AMageBeetle* Side = Test.Spawn<AMageBeetle>(FVector(600.0f, 350.0f, 0.0f));
+	AMageSlime* Far = Test.Spawn<AMageSlime>(FVector(600.0f, 700.0f, 0.0f));
+	for (AMageEnemy* Each : TArray<AMageEnemy*>{ Target, Side, Far })
+	{
+		Each->SetActorTickEnabled(false);
+	}
+
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->Build = EMageClass::Crystal;
+	Player->Possess(Mage);
+
+	TestTrue(TEXT("Shard cast"), Mage->ActivateSlot(EMageAbilitySlot::Basic));
+	Test.Advance(0.3f);
+	TestEqual(TEXT("Fast shard"), Target->GetAttributes()->GetHealth(), 40.0f);
+	TestEqual(TEXT("Stays stuck where it hits"), Test.Count<AMageStuckShard>(), 1);
+	Test.Advance(0.5f);
+	TestEqual(TEXT("For a moment"), Test.Count<AMageStuckShard>(), 0);
+
+	TestTrue(TEXT("Shatter cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
+	Test.Advance(0.9f);
+	TestEqual(TEXT("Does not burst yet"), Side->GetAttributes()->GetHealth(), 150.0f);
+	Test.Advance(0.2f);
+	TestEqual(TEXT("All the damage at once"), Side->GetAttributes()->GetHealth(), 110.0f);
+	TestEqual(TEXT("Out of the radius"), Far->GetAttributes()->GetHealth(), 60.0f);
+	Test.Advance(0.6f);
+	TestEqual(TEXT("Shatter gone"), Test.Count<AMageShatter>(), 0);
+
+	Target->Destroy();
+	Far->Destroy();
+	TestTrue(TEXT("Storm cast"), Mage->ActivateSlot(EMageAbilitySlot::Ultimate));
+	Test.Advance(0.85f);
+	TestEqual(TEXT("A small hit"), Side->GetAttributes()->GetHealth(), 100.0f);
+	Test.Advance(2.65f);
+	TestEqual(TEXT("Four of them"), Side->GetAttributes()->GetHealth(), 70.0f);
+	Test.Advance(0.4f);
+	TestEqual(TEXT("And a big one"), Side->GetAttributes()->GetHealth(), 10.0f);
+	Test.Advance(0.6f);
+	TestEqual(TEXT("Storm gone"), Test.Count<AMageStorm>(), 0);
+
+	TestTrue(TEXT("Prism cast"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
+	Test.Advance(0.4f);
+	TestTrue(TEXT("One row after another"), Test.Count<AMageCrystalRow>() > 2);
+	Test.Advance(1.1f);
+	TestEqual(TEXT("Rows gone"), Test.Count<AMageCrystalRow>(), 0);
 	return true;
 }
 
@@ -380,10 +480,10 @@ bool FMageStrongTest::RunTest(const FString& Parameters)
 
 		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 		Player->SetAsLocalPlayerController();
-		Player->MageClass = static_cast<EMageClass>(Class);
+		Player->Build = static_cast<EMageClass>(Class);
 		Player->Possess(Mage);
 
-		const FString Name = MageClasses::GetInfo(Player->MageClass).Name;
+		const FString Name = MageClasses::GetInfo(static_cast<EMageClass>(Class)).Name;
 		TestTrue(Name + TEXT(": cast"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
 		Test.Advance(1.2f);
 		TestEqual(Name + TEXT(": damages once"), Near->GetAttributes()->GetHealth(), 105.0f);
@@ -394,7 +494,7 @@ bool FMageStrongTest::RunTest(const FString& Parameters)
 	}
 
 	// All cover the same: 5 meters wide and about 9 long
-	for (EMageClass Class : {EMageClass::Fire, EMageClass::Water, EMageClass::Earth, EMageClass::Wind, EMageClass::Ice})
+	for (EMageClass Class : {EMageClass::Fire, EMageClass::Water, EMageClass::Earth, EMageClass::Wind, EMageClass::Ice, EMageClass::Sand, EMageClass::Crystal})
 	{
 		FTestWorld Test;
 		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
@@ -406,7 +506,7 @@ bool FMageStrongTest::RunTest(const FString& Parameters)
 
 		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 		Player->SetAsLocalPlayerController();
-		Player->MageClass = Class;
+		Player->Build = Class;
 		Player->Possess(Mage);
 		for (AMageBeetle* Each : {Left, Right, End, TooWide, TooFar})
 		{
@@ -457,10 +557,10 @@ bool FMageUltimateTest::RunTest(const FString& Parameters)
 
 		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 		Player->SetAsLocalPlayerController();
-		Player->MageClass = static_cast<EMageClass>(Class);
+		Player->Build = static_cast<EMageClass>(Class);
 		Player->Possess(Mage);
 
-		const FString Name = MageClasses::GetInfo(Player->MageClass).Name;
+		const FString Name = MageClasses::GetInfo(static_cast<EMageClass>(Class)).Name;
 		TestTrue(Name + TEXT(": cast"), Mage->ActivateSlot(EMageAbilitySlot::Ultimate));
 		Test.Advance(5.6f);
 		TestEqual(Name + TEXT(": does not slow"), Inside->GetCharacterMovement()->MaxWalkSpeed, 130.0f);
@@ -478,7 +578,7 @@ bool FMageUltimateTest::RunTest(const FString& Parameters)
 		Beetle->SetActorTickEnabled(false);
 		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 		Player->SetAsLocalPlayerController();
-		Player->MageClass = EMageClass::Wind;
+		Player->Build = EMageClass::Wind;
 		Player->Possess(Mage);
 
 		Mage->ActivateSlot(EMageAbilitySlot::Ultimate);
@@ -508,7 +608,7 @@ bool FMageGeyserTest::RunTest(const FString& Parameters)
 
 	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
 	Player->SetAsLocalPlayerController();
-	Player->MageClass = EMageClass::Water;
+	Player->Build = EMageClass::Water;
 	Player->Possess(Mage);
 
 	TestTrue(TEXT("Cast"), Mage->ActivateSlot(EMageAbilitySlot::Area));
@@ -1483,7 +1583,7 @@ bool FMageStatsTest::RunTest(const FString& Parameters)
 	Saved->Restore(-3, 999999, static_cast<EMageClass>(200));
 	TestEqual(TEXT("Level corrected"), Saved->GetMageLevel(), 1);
 	TestEqual(TEXT("Experience corrected"), Saved->GetExperience(), 49);
-	TestTrue(TEXT("Class corrected"), Saved->GetMageClass() == EMageClass::Fire);
+	TestTrue(TEXT("Class corrected"), Saved->GetBuild() == FMageBuild(EMageClass::Fire));
 	Saved->Restore(50, 0, EMageClass::Ice);
 	TestEqual(TEXT("Only once"), Saved->GetMageLevel(), 1);
 
@@ -2054,16 +2154,14 @@ bool FMageInteractTest::RunTest(const FString& Parameters)
 	Test.Advance(6.0f);
 	TestTrue(TEXT("Moving by hand cancels it"), !Stash->IsInReach(Mage) && HUD->GetPanel() == EMagePanel::None);
 
-	// The altar needs another click once there
+	// The altar opens its window like the stations
 	Return();
 	AMageAltar* Altar = Test.World->SpawnActor<AMageAltar>(FVector(-1500.0f, 0.0f, 0.0f), FRotator::ZeroRotator);
-	Player->GetPlayerState<AMagePlayerState>()->AddExperience(50 + 100 + 150 + 200, 10);
-	Mage->ChooseClass(EMageClass::Water);
 	Player->Interact(Altar);
 	Test.Advance(5.0f);
-	TestTrue(TEXT("Walks to the altar without using it"), Altar->IsInReach(Mage) && Mage->GetMageClass() == EMageClass::Water);
+	TestTrue(TEXT("Walks to the altar and opens it"), Altar->IsInReach(Mage) && HUD->GetPanel() == EMagePanel::Altar);
 	Player->Interact(Altar);
-	TestTrue(TEXT("Uses it with another click"), Mage->GetMageClass() == EMageClass::Ice);
+	TestTrue(TEXT("Another click does not close it"), HUD->GetPanel() == EMagePanel::Altar);
 	return true;
 }
 
@@ -2339,42 +2437,133 @@ bool FMageResourcesTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMageAltarTest, "Mage.Altar", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 bool FMageAltarTest::RunTest(const FString& Parameters)
 {
-	for (int32 Class = 0; Class < 4; ++Class)
+	FTestWorld Test;
+	Test.World->SpawnActor<AMageAltar>(FVector(1000.0f, 0.0f, -100.0f), FRotator::ZeroRotator);
+	const FVector Near(800.0f, 0.0f, 0.0f);
+	AMageCharacter* Mage = Test.Spawn<AMageCharacter>(Near);
+	AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
+	AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
+	Player->SetAsLocalPlayerController();
+	Player->PlayerState = State;
+	Player->Build = EMageClass::Water;
+	Player->Possess(Mage);
+	const FMageBuild Water = EMageClass::Water;
+
+	Mage->ServerAddElement(EMageClass::Wind, EMageClass::Count);
+	TestTrue(TEXT("Not at level 1"), Mage->GetBuild() == Water);
+	State->AddExperience(50 + 100 + 150 + 200, 10);
+	TestEqual(TEXT("Level 5"), State->GetMageLevel(), 5);
+	Mage->SetActorLocation(FVector::ZeroVector);
+	Mage->ServerAddElement(EMageClass::Wind, EMageClass::Count);
+	TestTrue(TEXT("Not from far away"), Mage->GetBuild() == Water);
+
+	Mage->SetActorLocation(Near);
+	Mage->ServerAddElement(EMageClass::Water, EMageClass::Count);
+	Mage->ServerAddElement(EMageClass::Ice, EMageClass::Count);
+	TestTrue(TEXT("Only another basic element"), Mage->GetBuild() == Water);
+	Mage->ServerChooseAbility(EMageAbilitySlot::Basic, EMageClass::Wind);
+	TestTrue(TEXT("Only abilities of its elements"), Mage->GetBuild() == Water);
+
+	Mage->ServerAddElement(EMageClass::Wind, EMageClass::Count);
+	TestEqual(TEXT("Second element"), Mage->GetBuild().Elements.Num(), 2);
+	TestTrue(TEXT("The abilities stay"), Mage->GetBuild().Sources == Water.Sources);
+	TestTrue(TEXT("Forms ice"), Mage->GetBuild().HasSource(EMageClass::Ice) && !Mage->GetBuild().GetSecondPair() && !Mage->GetBuild().GetTriple());
+
+	Mage->ServerChooseAbility(EMageAbilitySlot::Basic, EMageClass::Ice);
+	Mage->ServerChooseAbility(EMageAbilitySlot::Strong, EMageClass::Wind);
+	Mage->ActivateSlot(EMageAbilitySlot::Basic);
+	Mage->ActivateSlot(EMageAbilitySlot::Strong);
+	TestEqual(TEXT("Casts ice"), Test.Count<AMageIceLance>(), 1);
+	TestFalse(TEXT("Each button has its own"), Mage->GetBuild().GetSource(EMageAbilitySlot::Area) != EMageClass::Water);
+	Mage->ServerChooseAbility(EMageAbilitySlot::Strong, EMageClass::Water);
+	TestFalse(TEXT("Changing it does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
+	Mage->SetActorLocation(FVector::ZeroVector);
+	Mage->ServerChooseAbility(EMageAbilitySlot::Area, EMageClass::Ice);
+	TestTrue(TEXT("Only next to the altar"), Mage->GetBuild().GetSource(EMageAbilitySlot::Area) == EMageClass::Water);
+
+	Mage->SetActorLocation(Near);
+	Mage->ServerAddElement(EMageClass::Earth, EMageClass::Wind);
+	TestEqual(TEXT("The third one needs level 10"), Mage->GetBuild().Elements.Num(), 2);
+	State->AddExperience(100000, 10);
+	Mage->ServerAddElement(EMageClass::Earth, EMageClass::Count);
+	Mage->ServerAddElement(EMageClass::Earth, EMageClass::Fire);
+	TestEqual(TEXT("And one of its elements to join"), Mage->GetBuild().Elements.Num(), 2);
+	Mage->ServerAddElement(EMageClass::Earth, EMageClass::Wind);
+	const FMageBuild Full = Mage->GetBuild();
+	TestTrue(TEXT("Ice and sand are crystal"), Full.GetFirstPair() && Full.GetFirstPair()->Name == TEXT("Ice") && Full.GetSecondPair() && Full.GetSecondPair()->Name == TEXT("Sand")
+		&& Full.GetTriple() && Full.GetTriple()->Name == TEXT("Crystal"));
+	Mage->ServerAddElement(EMageClass::Fire, EMageClass::Wind);
+	TestTrue(TEXT("No more than three"), Mage->GetBuild() == Full);
+	TestTrue(TEXT("Remembered for the next body and to be saved"), Player->Build == Full && State->GetBuild() == Full);
+
+	// Another element can take the place of any of them
+	Mage->ServerChooseAbility(EMageAbilitySlot::Area, EMageClass::Sand);
+	Mage->ServerChooseAbility(EMageAbilitySlot::Ultimate, EMageClass::Earth);
+	Mage->ServerChangeElement(EMageClass::Water, EMageClass::Wind);
+	Mage->ServerChangeElement(EMageClass::Fire, EMageClass::Water);
+	TestTrue(TEXT("Only for one that it does not have"), Mage->GetBuild().Elements == Full.Elements);
+	Mage->SetActorLocation(FVector::ZeroVector);
+	Mage->ServerChangeElement(EMageClass::Water, EMageClass::Fire);
+	TestTrue(TEXT("Not from far away"), Mage->GetBuild().Elements == Full.Elements);
+	Mage->SetActorLocation(Near);
+	const int32 Price = 20 * State->GetMageLevel();
+	State->AddGold(Price - 1);
+	Mage->ServerChangeElement(EMageClass::Water, EMageClass::Fire);
+	TestTrue(TEXT("Not without enough gold"), Mage->GetBuild().Elements == Full.Elements && State->GetGold() == Price - 1);
+	State->AddGold(Price + 1);
+	Mage->ServerChangeElement(EMageClass::Water, EMageClass::Wind);
+	TestEqual(TEXT("What is not possible is not charged"), State->GetGold(), Price * 2);
+	Mage->ServerChangeElement(EMageClass::Water, EMageClass::Fire);
+	TestEqual(TEXT("Costs gold"), State->GetGold(), Price);
+	const FMageBuild Changed = Mage->GetBuild();
+	TestTrue(TEXT("Takes its place"), Changed.Elements == TArray<EMageClass>({ EMageClass::Fire, EMageClass::Wind, EMageClass::Earth }) && Changed.Joined == EMageClass::Wind);
+	TestTrue(TEXT("What was lost is replaced, and the rest stays"), Changed.Sources == TArray<EMageClass>({ EMageClass::Fire, EMageClass::Fire, EMageClass::Sand, EMageClass::Earth }));
+	Mage->ServerChangeElement(EMageClass::Wind, EMageClass::Water);
+	TestTrue(TEXT("The third one joins the new one"), Mage->GetBuild().Joined == EMageClass::Water && Mage->GetBuild().GetTriple() && Mage->GetBuild().GetTriple()->Name == TEXT("Swamp"));
+	FMageBuild Pair = EMageClass::Ice;
+	Pair.Change(EMageClass::Water, EMageClass::Earth);
+	FMageBuild Crystal = EMageClass::Crystal;
+	TestTrue(TEXT("Crystal comes from ice and sand"), Crystal.Elements == Full.Elements && Crystal.Joined == Full.Joined && Crystal.HasSource(EMageClass::Crystal));
+	Crystal.Change(EMageClass::Water, EMageClass::Fire);
+	TestTrue(TEXT("And is lost with any of them"), Crystal.Sources == FMageBuild(EMageClass::Fire).Sources);
+	TestTrue(TEXT("From one pair to another"), Pair.Sources == FMageBuild(EMageClass::Sand).Sources && Pair.GetFirstPair()->Result == EMageClass::Sand);
+
+	// Every way to choose the elements leads somewhere, and the same pairs always to the same place
+	TSet<FString> Triples;
+	int32 Ways = 0;
+	for (int32 Way = 0; Way < 4 * 4 * 4 * 2; ++Way)
 	{
-		FTestWorld Test;
-		Test.World->SpawnActor<AMageAltar>(FVector(1000.0f, 0.0f, -100.0f), FRotator::ZeroRotator);
-		AMageCharacter* Mage = Test.Spawn<AMageCharacter>(FVector::ZeroVector);
-		AMagePlayerState* State = Test.World->SpawnActor<AMagePlayerState>();
-		AMagePlayerController* Player = Test.World->SpawnActor<AMagePlayerController>();
-		Player->SetAsLocalPlayerController();
-		Player->PlayerState = State;
-		Player->MageClass = static_cast<EMageClass>(Class);
-		Player->Possess(Mage);
-		const EMageClass Before = Mage->GetMageClass();
-		const FString Name = MageClasses::GetInfo(Before).Name;
-
-		Mage->SetActorLocation(FVector(800.0f, 0.0f, 0.0f));
-		Mage->UseAltar();
-		TestTrue(Name + TEXT(": not at level 1"), Mage->GetMageClass() == Before);
-
-		State->AddExperience(50 + 100 + 150 + 200, 10);
-		TestEqual(TEXT("Level 5"), State->GetMageLevel(), 5);
-		Mage->SetActorLocation(FVector::ZeroVector);
-		Mage->UseAltar();
-		TestTrue(Name + TEXT(": not from far away"), Mage->GetMageClass() == Before);
-
-		Mage->SetActorLocation(FVector(800.0f, 0.0f, 0.0f));
-		Mage->UseAltar();
-		const bool bIce = Before == EMageClass::Water || Before == EMageClass::Wind;
-		TestTrue(Name + TEXT(": only water and wind become ice"), Mage->GetMageClass() == (bIce ? EMageClass::Ice : Before));
-		TestTrue(Name + TEXT(": remembered for the next body"), Player->MageClass == Mage->GetMageClass());
-		TestTrue(Name + TEXT(": remembered to be saved"), State->GetMageClass() == (bIce ? EMageClass::Ice : EMageClass::Fire));
-		if (bIce)
+		FMageBuild Build = static_cast<EMageClass>(Way % 4);
+		const EMageClass First = Build.Elements[0];
+		const EMageClass Second = static_cast<EMageClass>(Way / 4 % 4);
+		Build.Add(Second, EMageClass::Count);
+		Build.Add(static_cast<EMageClass>(Way / 16 % 4), Way / 64 == 0 ? First : Second);
+		if (Build.Elements.Num() == 3)
 		{
-			Mage->ActivateSlot(EMageAbilitySlot::Basic);
-			TestEqual(TEXT("Casts ice"), Test.Count<AMageIceLance>(), 1);
+			++Ways;
+			if (TestTrue(TEXT("Has a triple"), Build.GetFirstPair() && Build.GetSecondPair() && Build.GetTriple()))
+			{
+				Triples.Add(Build.GetTriple()->Name);
+			}
 		}
 	}
+	TestEqual(TEXT("Ways to choose"), Ways, 48);
+	TestEqual(TEXT("Different triples"), Triples.Num(), 12);
+
+	// What comes from the file of the player
+	FMageBuild Saved = Full;
+	Saved.Validate();
+	TestTrue(TEXT("What is right stays"), Saved == Full);
+	Saved.Elements = { EMageClass::Water, EMageClass::Water, EMageClass::Ice, EMageClass::Wind, static_cast<EMageClass>(200) };
+	Saved.Sources = { EMageClass::Ice, EMageClass::Fire, static_cast<EMageClass>(200) };
+	Saved.Validate();
+	TestTrue(TEXT("Wrong elements out"), Saved.Elements == TArray<EMageClass>({ EMageClass::Water, EMageClass::Wind }) && Saved.Joined == EMageClass::Count);
+	TestTrue(TEXT("Wrong abilities out"), Saved.Sources == TArray<EMageClass>({ EMageClass::Ice, EMageClass::Water, EMageClass::Water, EMageClass::Water }));
+	Saved.Elements.Reset();
+	Saved.Sources.Reset();
+	Saved.Validate();
+	TestTrue(TEXT("Never without elements"), Saved == FMageBuild());
+	TestTrue(TEXT("The ice mages of before keep both elements"), FMageBuild(EMageClass::Ice).Elements == TArray<EMageClass>({ EMageClass::Water, EMageClass::Wind }));
 	return true;
 }
 
@@ -2447,19 +2636,19 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 	};
 	Test.Advance(3.0f);
 	Hold(EKeys::Two);
-	TestTrue(TEXT("Key 2 changes to water"), Mage->GetMageClass() == EMageClass::Water);
-	TestTrue(TEXT("The controller remembers the class"), Player->MageClass == EMageClass::Water);
+	TestTrue(TEXT("Key 2 changes to water"), Mage->GetBuild() == FMageBuild(EMageClass::Water));
+	TestTrue(TEXT("The controller remembers the class"), Player->Build == FMageBuild(EMageClass::Water));
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Water basic"), Test.Count<AMageWaterBall>(), 1);
 	Hold(EKeys::RightMouseButton);
 	TestEqual(TEXT("Water special"), Test.Count<AMageWaterWave>(), 1);
 	Hold(EKeys::One);
-	TestTrue(TEXT("Key 1 changes back to fire"), Mage->GetMageClass() == EMageClass::Fire);
+	TestTrue(TEXT("Key 1 changes back to fire"), Mage->GetBuild() == FMageBuild(EMageClass::Fire));
 	TestFalse(TEXT("Changing class does not reset the cooldown"), Mage->ActivateSlot(EMageAbilitySlot::Strong));
 
 	Test.Advance(5.0f);
 	Hold(EKeys::Three);
-	TestTrue(TEXT("Key 3 changes to earth"), Mage->GetMageClass() == EMageClass::Earth);
+	TestTrue(TEXT("Key 3 changes to earth"), Mage->GetBuild() == FMageBuild(EMageClass::Earth));
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Earth basic"), Test.Count<AMageRock>(), 1);
 	Hold(EKeys::RightMouseButton);
@@ -2467,7 +2656,7 @@ bool FMageInputTest::RunTest(const FString& Parameters)
 
 	Test.Advance(5.0f);
 	Hold(EKeys::Four);
-	TestTrue(TEXT("Key 4 changes to wind"), Mage->GetMageClass() == EMageClass::Wind);
+	TestTrue(TEXT("Key 4 changes to wind"), Mage->GetBuild() == FMageBuild(EMageClass::Wind));
 	Hold(EKeys::LeftMouseButton);
 	TestEqual(TEXT("Wind basic"), Test.Count<AMageWindBlade>(), 1);
 	Hold(EKeys::RightMouseButton);

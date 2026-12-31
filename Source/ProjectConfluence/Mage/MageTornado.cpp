@@ -52,7 +52,11 @@ void AMageTornado::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	const float Time = GetGameTimeSinceCreation();
+	UpdatePieces(GetGameTimeSinceCreation());
+}
+
+void AMageTornado::UpdatePieces(float Time)
+{
 	for (int32 Index = 0; Index < Rings.Num(); ++Index)
 	{
 		const float Angle = Time * 12.0f + Index * 0.9f;

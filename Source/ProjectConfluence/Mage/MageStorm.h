@@ -28,6 +28,9 @@ protected:
 	/** Moves the pieces. Time is in pulses, so that something can land exactly on each one */
 	virtual void UpdatePieces(float Time) {}
 
+	/** Part of the damage that each pulse deals. The first one is 1. All together must add up to 1 */
+	virtual float GetPulseShare(int32 Pulse) const { return 1.0f / PulseCount; }
+
 	// Constructor only
 	void SetPulses(int32 Count, float Interval);
 	void AddPieces(int32 Count, const TCHAR* ShapePath, const FVector& Scale);
@@ -41,6 +44,10 @@ protected:
 	/** Moves with the caster, and ends if they die */
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	bool bFollowCaster = false;
+
+	/** Advances by itself in the direction it was cast, in units per second */
+	UPROPERTY(EditDefaultsOnly, Category="Mage")
+	float DriftSpeed = 0.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Mage")
 	FLinearColor Color = FLinearColor::White;
@@ -115,4 +122,28 @@ public:
 	AMageBlizzard();
 protected:
 	virtual void UpdatePieces(float Time) override;
+};
+
+/** Sand: a cloud of dust that advances */
+UCLASS()
+class AMageSandstorm : public AMageStorm
+{
+	GENERATED_BODY()
+public:
+	AMageSandstorm();
+protected:
+	virtual void UpdatePieces(float Time) override;
+};
+
+/** Crystal: crystals fall and stay stuck in the ground, until all of them burst at once */
+UCLASS()
+class AMageCrystalStorm : public AMageStorm
+{
+	GENERATED_BODY()
+public:
+	AMageCrystalStorm();
+protected:
+	virtual void BeginPlay() override;
+	virtual void UpdatePieces(float Time) override;
+	virtual float GetPulseShare(int32 Pulse) const override;
 };

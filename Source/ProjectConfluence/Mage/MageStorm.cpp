@@ -84,6 +84,9 @@ void AMageStorm::Tick(float DeltaSeconds)
 		}
 	}
 
+	// Also on every machine, because its movement is not replicated
+	AddActorWorldOffset(GetActorForwardVector() * DriftSpeed * DeltaSeconds);
+
 	UpdatePieces(GetGameTimeSinceCreation() / PulseInterval);
 }
 
@@ -97,7 +100,7 @@ void AMageStorm::Pulse()
 	AMageCharacterBase* Caster = GetInstigator<AMageCharacterBase>();
 	for (AMageCharacterBase* Enemy : MageCombat::FindEnemies(Caster, GetActorLocation(), Radius))
 	{
-		MageCombat::ApplyDamage(Caster, Enemy, Damage / PulseCount);
+		MageCombat::ApplyDamage(Caster, Enemy, Damage * GetPulseShare(PulsesDone));
 	}
 }
 
@@ -199,5 +202,76 @@ void AMageBlizzard::UpdatePieces(float Time)
 		const FVector Spot = GetRandomSpot(Index, FMath::FloorToInt(Fall));
 		const float Height = (1.0f - FMath::Frac(Fall)) * 500.0f;
 		Pieces[Index]->SetRelativeLocation(FRotator(0.0f, FMath::Frac(Fall) * 100.0f, 0.0f).RotateVector(Spot) + FVector(0.0f, 0.0f, Height));
+	}
+}
+
+AMageSandstorm::AMageSandstorm()
+{
+	SetPulses(5, 1.0f);
+	DriftSpeed = 100.0f;
+	Color = FLinearColor(0.6f, 0.3f, 0.06f);
+	AddPieces(64, MageVisuals::Sphere, FVector(1.6f, 0.1f, 0.08f));
+}
+
+void AMageSandstorm::UpdatePieces(float Time)
+{
+	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
+	{
+		// Streaks of sand at every distance from the center, and some clouds of dust among them
+		const bool bCloud = Index % 5 == 0;
+		const float Distance = FMath::Sqrt((Index + 0.5f) / Pieces.Num());
+		const float Angle = Index * 137.5f + Time * (bCloud ? 70.0f : 260.0f - Distance * 120.0f);
+		const float Height = (bCloud ? 25.0f : 40.0f + Index * 37 % 130) + 15.0f * FMath::Sin(Time * 4.0f + Index);
+		const FRotator Rotation(0.0f, Angle, 0.0f);
+		// The long side follows the turn
+		Pieces[Index]->SetRelativeLocationAndRotation(Rotation.Vector() * Radius * Distance + FVector(0.0f, 0.0f, Height), Rotation + FRotator(0.0f, 90.0f, 0.0f));
+		Pieces[Index]->SetRelativeScale3D(bCloud ? FVector(1.1f, 0.7f, 0.4f) : FVector(1.6f, 0.1f, 0.08f));
+	}
+}
+
+namespace
+{
+	/** Pulses in which crystals fall. The next one is the burst */
+	constexpr int32 CrystalFalls = 4;
+}
+
+AMageCrystalStorm::AMageCrystalStorm()
+{
+	SetPulses(CrystalFalls + 1, 0.75f);
+	// So that the burst can be seen
+	InitialLifeSpan += 0.3f;
+	Color = FLinearColor(0.32f, 0.07f, 0.65f);
+	AddPieces(56, MageVisuals::Cone, FVector(0.6f, 0.6f, 1.5f));
+}
+
+void AMageCrystalStorm::BeginPlay()
+{
+	Super::BeginPlay();
+
+	for (int32 Index = 0; Index < Pieces.Num(); Index += 3)
+	{
+		MageVisuals::SetColor(Pieces[Index], FLinearColor(0.62f, 0.38f, 0.95f));
+	}
+}
+
+float AMageCrystalStorm::GetPulseShare(int32 Pulse) const
+{
+	return Pulse <= CrystalFalls ? 0.4f / CrystalFalls : 0.6f;
+}
+
+void AMageCrystalStorm::UpdatePieces(float Time)
+{
+	const float Charge = FMath::Clamp(Time - CrystalFalls, 0.0f, 1.0f);
+	const float Burst = FMath::Clamp((Time - CrystalFalls - 1.0f) * 1.4f, 0.0f, 1.0f);
+	for (int32 Index = 0; Index < Pieces.Num(); ++Index)
+	{
+		// Each one falls in its own pulse, and lands right at its hit
+		const float Fall = FMath::Min(Time - Index % CrystalFalls, 1.0f);
+		const FVector Spot = GetRandomSpot(Index, 0);
+		const FRotator Lean(150.0f + Index * 17 % 60, Index * 137.5f, 0.0f);
+		const FVector Outwards = Spot.GetSafeNormal2D() * 220.0f + FVector(0.0f, 0.0f, 60.0f + Index * 29 % 160);
+		Pieces[Index]->SetVisibility(Fall > 0.0f && Burst < 1.0f);
+		Pieces[Index]->SetRelativeLocationAndRotation(Spot + FVector(0.0f, 0.0f, 55.0f + (1.0f - Fall) * 600.0f) + Outwards * Burst, Lean + FRotator(Burst * 400.0f, 0.0f, 0.0f));
+		Pieces[Index]->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.5f) * (1.0f + 0.35f * Charge) * (1.0f - Burst));
 	}
 }

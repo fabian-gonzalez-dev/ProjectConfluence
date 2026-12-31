@@ -25,7 +25,7 @@ enum class EMageRefill : uint8
 };
 
 /** The player's mage: WASD to move, mouse to aim, left and right click, Q and E for the abilities, and wheel to zoom.
- *  Keys 1 to 4 change the class, as a testing aid until there is a real way to choose it */
+ *  Keys 1 to 4 start over with another element, as a testing aid until there is a real way to choose the first one */
 UCLASS()
 class AMageCharacter : public AMageCharacterBase
 {
@@ -40,11 +40,20 @@ public:
 
 	bool ActivateSlot(EMageAbilitySlot Slot);
 
-	/** At the altar: adds the second element, if there is an altar near and the level is enough */
-	void UseAltar() { ServerUseAltar(); }
+	/** Needs an altar near and enough level. The third element also needs to know which of the others it forms a pair with, and that cannot be changed later */
+	UFUNCTION(Server, Reliable)
+	void ServerAddElement(EMageClass Element, EMageClass JoinedTo);
 
-	/** Server only. Replaces the abilities with those of the class, and remembers it for the next bodies */
-	void ChooseClass(EMageClass NewClass);
+	/** Needs an altar near. The new element takes the place of the old one */
+	UFUNCTION(Server, Reliable)
+	void ServerChangeElement(EMageClass Old, EMageClass New);
+
+	/** Needs an altar near. The button casts the ability of that element or combination from now on */
+	UFUNCTION(Server, Reliable)
+	void ServerChooseAbility(EMageAbilitySlot Slot, EMageClass Source);
+
+	/** Server only. Changes the abilities, and remembers it for the next bodies */
+	void ChooseBuild(const FMageBuild& NewBuild);
 
 	/** Server only. Applies the current level and equipment */
 	void RefreshStats(EMageRefill Refill);
@@ -71,7 +80,7 @@ public:
 
 	int32 GetMageLevel() const;
 
-	EMageClass GetMageClass() const { return MageClass; }
+	const FMageBuild& GetBuild() const { return Build; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -105,16 +114,13 @@ private:
 	void OnSelectClass(EMageClass NewClass);
 
 	UFUNCTION(Server, Reliable)
-	void ServerUseAltar();
-
-	UFUNCTION(Server, Reliable)
 	void ServerEat();
 
 	UFUNCTION(Server, Reliable)
 	void ServerSelectClass(EMageClass NewClass);
 
-	/** Server only. Replaces the abilities with those of the class */
-	void SetMageClass(EMageClass NewClass);
+	/** Server only. Replaces only the abilities that change */
+	void SetBuild(const FMageBuild& NewBuild);
 
 	void RegenerateMana(float DeltaSeconds);
 	void HealFromMeal(float DeltaSeconds);
@@ -159,7 +165,7 @@ private:
 	FVector GatheringPlace = FVector::ZeroVector;
 
 	UPROPERTY(Replicated)
-	EMageClass MageClass = EMageClass::Fire;
+	FMageBuild Build;
 
 	const FGameplayAbilitySpec* FindSlot(EMageAbilitySlot Slot) const;
 

@@ -73,7 +73,7 @@ void AMageCharacter::PossessedBy(AController* NewController)
 	Super::PossessedBy(NewController);
 
 	const AMagePlayerController* Player = Cast<AMagePlayerController>(NewController);
-	SetMageClass(Player ? Player->MageClass : MageClass);
+	SetBuild(Player ? Player->Build : FMageBuild(Build));
 	RefreshStats(EMageRefill::Full);
 }
 
@@ -232,31 +232,31 @@ void AMageCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
-	DOREPLIFETIME(AMageCharacter, MageClass);
+	DOREPLIFETIME(AMageCharacter, Build);
 	DOREPLIFETIME_CONDITION(AMageCharacter, NextMealTime, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMageCharacter, Gathering, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMageCharacter, GatheringStart, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AMageCharacter, GatheringEnd, COND_OwnerOnly);
 }
 
-void AMageCharacter::SetMageClass(EMageClass NewClass)
+void AMageCharacter::SetBuild(const FMageBuild& NewBuild)
 {
-	// Possession can happen more than once
-	if (NewClass == MageClass && FindSlot(EMageAbilitySlot::Basic))
+	// Cooldowns are effects, not abilities, so changing them does not reset it. Possession can happen more than once
+	Build = NewBuild;
+	for (int32 Index = 0; Index < static_cast<int32>(EMageAbilitySlot::Count); ++Index)
 	{
-		return;
-	}
-
-	// Cooldowns are effects, not abilities, so changing class does not reset them
-	MageClass = NewClass;
-	const FMageClassInfo Info = MageClasses::GetInfo(MageClass);
-	AbilitySystem->ClearAllAbilities();
-	for (int32 Slot = 0; Slot < static_cast<int32>(EMageAbilitySlot::Count); ++Slot)
-	{
-		if (Info.Slots[Slot].Ability)
+		const EMageAbilitySlot Slot = static_cast<EMageAbilitySlot>(Index);
+		const TSubclassOf<UMageAbility> Ability = MageClasses::GetSlot(Build, Slot).Ability;
+		const FGameplayAbilitySpec* Current = FindSlot(Slot);
+		if (Current && Current->Ability && Current->Ability->GetClass() == Ability)
 		{
-			AbilitySystem->GiveAbility(FGameplayAbilitySpec(Info.Slots[Slot].Ability, 1, Slot));
+			continue;
 		}
+		if (Current)
+		{
+			AbilitySystem->ClearAbility(Current->Handle);
+		}
+		AbilitySystem->GiveAbility(FGameplayAbilitySpec(Ability, 1, Index));
 	}
 }
 
@@ -267,41 +267,57 @@ void AMageCharacter::OnSelectClass(EMageClass NewClass)
 
 void AMageCharacter::ServerSelectClass_Implementation(EMageClass NewClass)
 {
-	// The combined classes can only be reached at the altar
-	if (IsAlive() && NewClass < EMageClass::Ice)
+	// The others are added at the altar
+	if (IsAlive() && MageClasses::IsBasic(NewClass))
 	{
-		ChooseClass(NewClass);
+		ChooseBuild(NewClass);
 	}
 }
 
-void AMageCharacter::ChooseClass(EMageClass NewClass)
+void AMageCharacter::ChooseBuild(const FMageBuild& NewBuild)
 {
-	SetMageClass(NewClass);
+	SetBuild(NewBuild);
 	if (AMagePlayerController* Player = Cast<AMagePlayerController>(Controller))
 	{
-		Player->MageClass = NewClass;
+		Player->Build = Build;
 	}
 	if (AMagePlayerState* State = GetPlayerState<AMagePlayerState>())
 	{
-		State->SetMageClass(NewClass);
+		State->SetBuild(Build);
 	}
 }
 
-void AMageCharacter::ServerUseAltar_Implementation()
+void AMageCharacter::ServerAddElement_Implementation(EMageClass Element, EMageClass JoinedTo)
 {
 	const AMageAltar* Altar = AMageAltar::FindNear(this);
-	if (!Altar || !IsAlive() || GetMageLevel() < Altar->RequiredLevel)
+	if (Altar && IsAlive() && Build.CanAdd(Element, JoinedTo) && GetMageLevel() >= Altar->GetRequiredLevel(Build.Elements.Num()))
 	{
-		return;
+		FMageBuild NewBuild = Build;
+		NewBuild.Add(Element, JoinedTo);
+		ChooseBuild(NewBuild);
 	}
+}
 
-	for (const FMageCombination& Combination : MageClasses::GetCombinations())
+void AMageCharacter::ServerChangeElement_Implementation(EMageClass Old, EMageClass New)
+{
+	const AMageAltar* Altar = AMageAltar::FindNear(this);
+	AMagePlayerState* State = GetPlayerState<AMagePlayerState>();
+	// The gold goes last, so that it is not spent if something else fails
+	if (Altar && State && IsAlive() && Build.CanChange(Old, New) && State->SpendGold(Altar->GetChangePrice(GetMageLevel())))
 	{
-		if (Combination.IsAvailable() && Combination.Includes(MageClass))
-		{
-			ChooseClass(Combination.Result);
-			return;
-		}
+		FMageBuild NewBuild = Build;
+		NewBuild.Change(Old, New);
+		ChooseBuild(NewBuild);
+	}
+}
+
+void AMageCharacter::ServerChooseAbility_Implementation(EMageAbilitySlot Slot, EMageClass Source)
+{
+	if (AMageAltar::FindNear(this) && IsAlive() && Slot < EMageAbilitySlot::Count && Build.HasSource(Source))
+	{
+		FMageBuild NewBuild = Build;
+		NewBuild.Sources[static_cast<int32>(Slot)] = Source;
+		ChooseBuild(NewBuild);
 	}
 }
 

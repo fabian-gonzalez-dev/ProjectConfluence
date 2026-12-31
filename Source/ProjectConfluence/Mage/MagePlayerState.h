@@ -32,7 +32,7 @@ public:
 	void AddExperience(int32 Amount, int32 MaxLevel);
 
 	/** Server only. Puts back what the player had saved on their computer */
-	void Restore(int32 SavedLevel, int32 SavedExperience, EMageClass SavedClass,
+	void Restore(int32 SavedLevel, int32 SavedExperience, const FMageBuild& SavedBuild,
 		const TArray<FMageItem>& SavedBag = {}, const TArray<FMageItem>& SavedEquipment = {}, const TArray<FMageTradeProgress>& SavedTrades = {}, const TArray<int32>& SavedFood = {},
 		const TArray<EMagePetKind>& SavedPets = {}, EMagePetKind SavedPet = EMagePetKind::LittleSlime, const TArray<FMageItem>& SavedStash = {},
 		int32 SavedGold = 0, EMageRarity SavedPetFilter = EMageRarity::Common);
@@ -40,9 +40,9 @@ public:
 	/** Until then there is nothing worth saving, and doing it would erase the progress */
 	bool IsRestored() const { return bRestored; }
 
-	/** Copy of the class of the body, so that its owner can save it */
-	EMageClass GetMageClass() const { return MageClass; }
-	void SetMageClass(EMageClass NewClass) { MageClass = NewClass; }
+	/** Copy of the one of the body, so that its owner can save it */
+	const FMageBuild& GetBuild() const { return Build; }
+	void SetBuild(const FMageBuild& NewBuild) { Build = NewBuild; }
 
 	/** Always of the same size: the spaces without a piece are empty items */
 	const TArray<FMageItem>& GetBag() const { return Bag; }
@@ -132,6 +132,8 @@ public:
 	bool AddFood(EMageFood Kind, int32 Amount);
 	bool Cook(EMageFood Dish);
 	void AddGold(int32 Amount);
+	/** False if there is not enough */
+	bool SpendGold(int32 Amount);
 	bool Buy(EMageFood Dish);
 	/** A piece or a whole stack. Returns the gold obtained, or zero if there was nothing */
 	int32 Sell(int32 BagIndex);
@@ -203,7 +205,7 @@ private:
 	int32 Experience = 0;
 
 	UPROPERTY(Replicated)
-	EMageClass MageClass = EMageClass::Fire;
+	FMageBuild Build;
 
 	UPROPERTY(Replicated)
 	TArray<EMagePetKind> Pets = { EMagePetKind::LittleSlime };

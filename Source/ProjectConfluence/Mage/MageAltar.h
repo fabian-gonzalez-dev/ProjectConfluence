@@ -7,7 +7,7 @@
 class AMageCharacter;
 class UStaticMeshComponent;
 
-/** Where a mage with enough level adds a second element, which changes their whole class */
+/** Where a mage adds elements when they have enough level, and chooses the ability of each button */
 UCLASS()
 class AMageAltar : public AActor
 {
@@ -22,8 +22,20 @@ public:
 
 	bool IsInReach(const AActor* Player) const;
 
+	/** To add one more, when they already have that many */
+	int32 GetRequiredLevel(int32 Elements) const { return Elements < 2 ? SecondElementLevel : ThirdElementLevel; }
+
+	/** In gold, to put another element in the place of one of them */
+	int32 GetChangePrice(int32 MageLevel) const { return ChangePricePerLevel * MageLevel; }
+
 	UPROPERTY(EditAnywhere, Category="Mage")
-	int32 RequiredLevel = 5;
+	int32 SecondElementLevel = 5;
+
+	UPROPERTY(EditAnywhere, Category="Mage")
+	int32 ThirdElementLevel = 10;
+
+	UPROPERTY(EditAnywhere, Category="Mage", meta=(ClampMin="0"))
+	int32 ChangePricePerLevel = 20;
 
 	UPROPERTY(EditAnywhere, Category="Mage")
 	float Reach = 300.0f;
